@@ -1,0 +1,8 @@
+bin/
+obj/
+*.user
+.vs/
+TestResults/
+raw-metrics.jsonl
+summary.json
+load-test-report.html
