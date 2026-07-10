@@ -33,7 +33,7 @@ public sealed class LoadTestExecutionEngine
 
         var tasks = new List<Task>();
 
-        if (config.Rps > 0)
+        if (config.TargetRps > 0)
         {
             // Target RPS mode (simplified)
             // Starts a single dispatcher loop hitting RPS
@@ -90,7 +90,7 @@ public sealed class LoadTestExecutionEngine
     private async Task RunTargetRpsAsync(LoadTestConfig config, List<DiscoveredEndpoint> endpoints, List<VirtualUserContext> vus, TimeSpan duration, CancellationToken ct)
     {
         // Simple Target RPS dispatcher
-        var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(1000.0 / config.Rps));
+        var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(1000.0 / (config.TargetRps ?? 1)));
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         int vuIndex = 0;
 

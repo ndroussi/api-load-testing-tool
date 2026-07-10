@@ -8,5 +8,19 @@ public sealed class LoadTestConfig
     public int? TargetRps { get; set; }
     public List<string> IncludePaths { get; set; } = new();
     public List<string> ExcludePaths { get; set; } = new();
-    public SlaRules SlaRules { get; set; } = new();
+    public List<RampStage>? Stages { get; set; }
+    public List<SlaRule>? SlaRules { get; set; }
+}
+
+public class SlaRule
+{
+    public required string TargetMetric { get; set; }
+    public required string Operator { get; set; }
+    public required double ThresholdValue { get; set; }
+}
+
+public class RampStage
+{
+    public int DurationSeconds { get; set; }
+    public int TargetVUs { get; set; }
 }

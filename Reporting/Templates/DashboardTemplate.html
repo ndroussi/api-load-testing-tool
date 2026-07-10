@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Accellware API Load Test Report - {{ summary.metadata.project_name }}</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --text-color: #f8fafc;
+            --card-bg: rgba(255, 255, 255, 0.05);
+            --card-border: rgba(255, 255, 255, 0.1);
+            --indigo: #6366f1;
+            --emerald: #10b981;
+            --rose: #f43f5e;
+            --amber: #f59e0b;
+        }
+
+        body.light-mode {
+            --bg-color: #f1f5f9;
+            --text-color: #0f172a;
+            --card-bg: rgba(255, 255, 255, 0.8);
+            --card-border: rgba(0, 0, 0, 0.1);
+        }
+
+        body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 2rem;
+            transition: all 0.3s ease;
+        }
+
+        .glass-card {
+            background: var(--card-bg);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-bottom: 1.5rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 2rem;
+        }
+
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+
+        .kpi-card {
+            text-align: center;
+        }
+        
+        .kpi-card h3 {
+            margin: 0 0 0.5rem 0;
+            font-size: 0.875rem;
+            color: #94a3b8;
+        }
+        
+        body.light-mode .kpi-card h3 {
+            color: #475569;
+        }
+
+        .kpi-card .value {
+            font-size: 2rem;
+            font-weight: bold;
+        }
+
+        .chart-container {
+            position: relative;
+            height: 300px;
+            width: 100%;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th, td {
+            text-align: left;
+            padding: 0.75rem;
+            border-bottom: 1px solid var(--card-border);
+        }
+
+        th {
+            font-weight: 600;
+            color: #94a3b8;
+        }
+
+        body.light-mode th {
+            color: #475569;
+        }
+
+        button {
+            background: var(--indigo);
+            color: white;
+            border: none;
+            padding: 0.5rem 1rem;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 500;
+        }
+        
+        .status-badge {
+            display: inline-block;
+            padding: 0.25rem 0.5rem;
+            border-radius: 4px;
+            font-size: 0.875rem;
+            font-weight: bold;
+        }
+        .status-pass { background: rgba(16, 185, 129, 0.2); color: var(--emerald); }
+        .status-fail { background: rgba(244, 63, 94, 0.2); color: var(--rose); }
+
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <div>
+            <h1 style="margin: 0; color: var(--indigo);">Accellware Load Test Report</h1>
+            <p style="margin: 0.5rem 0 0 0; color: #94a3b8;">{{ summary.metadata.target_url }} | {{ summary.metadata.timestamp_iso }}</p>
+        </div>
+        <button onclick="document.body.classList.toggle('light-mode')">Toggle Theme</button>
+    </div>
+
+    {{ if summary.sla_results.evaluations.size > 0 }}
+    <div class="glass-card">
+        <h2>SLA Evaluation: <span class="status-badge {{ if summary.sla_results.all_passed }}status-pass{{ else }}status-fail{{ end }}">{{ if summary.sla_results.all_passed }}PASSED{{ else }}FAILED{{ end }}</span></h2>
+        <ul>
+            {{ for eval in summary.sla_results.evaluations }}
+                <li>{{ eval.rule_name }}: Actual = {{ eval.actual_value }} -> {{ if eval.passed }}<span style="color: var(--emerald)">Pass</span>{{ else }}<span style="color: var(--rose)">Fail</span>{{ end }}</li>
+            {{ end }}
+        </ul>
+    </div>
+    {{ end }}
+
+    <div class="kpi-grid">
+        <div class="glass-card kpi-card">
+            <h3>Total Requests</h3>
+            <div class="value">{{ summary.summary.total_requests }}</div>
+        </div>
+        <div class="glass-card kpi-card">
+            <h3>Avg RPS</h3>
+            <div class="value" style="color: var(--emerald)">{{ summary.summary.rps_avg | math.round 1 }}</div>
+        </div>
+        <div class="glass-card kpi-card">
+            <h3>Error Rate</h3>
+            <div class="value" style="color: {{ if summary.summary.error_rate_percent > 1 }}var(--rose){{ else if summary.summary.error_rate_percent > 0 }}var(--amber){{ else }}var(--emerald){{ end }}">{{ summary.summary.error_rate_percent | math.round 2 }}%</div>
+        </div>
+        <div class="glass-card kpi-card">
+            <h3>p95 Latency</h3>
+            <div class="value">{{ summary.summary.latency_percentiles.p95 | math.round 1 }} ms</div>
+        </div>
+    </div>
+
+    <div class="glass-card">
+        <h2>Latency Percentiles Over Time</h2>
+        <div class="chart-container">
+            <canvas id="latencyChart"></canvas>
+        </div>
+    </div>
+
+    <div class="glass-card">
+        <h2>Endpoint Breakdown</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Method</th>
+                    <th>Endpoint</th>
+                    <th>Requests</th>
+                    <th>Success %</th>
+                    <th>Errors</th>
+                    <th>p95 ms</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{ for ep in summary.endpoints }}
+                <tr>
+                    <td><strong>{{ ep.method }}</strong></td>
+                    <td>{{ ep.endpoint }}</td>
+                    <td>{{ ep.request_count }}</td>
+                    <td>{{ if ep.request_count > 0 }}{{ (ep.success_count * 100.0 / ep.request_count) | math.round 1 }}%{{ else }}0%{{ end }}</td>
+                    <td>{{ ep.error_count }}</td>
+                    <td>{{ ep.p95_latency_ms | math.round 1 }}</td>
+                </tr>
+                {{ end }}
+            </tbody>
+        </table>
+    </div>
+
+    <script>
+        const timeData = {{ summary.time_series | object.to_json }};
+        
+        const labels = timeData.map(d => d.TimestampSec + 's');
+        const p50Data = timeData.map(d => d.P50Ms);
+        const p95Data = timeData.map(d => d.P95Ms);
+        const p99Data = timeData.map(d => d.P99Ms);
+
+        new Chart(document.getElementById('latencyChart'), {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [
+                    { label: 'p50', data: p50Data, borderColor: '#10b981', tension: 0.4 },
+                    { label: 'p95', data: p95Data, borderColor: '#f59e0b', tension: 0.4 },
+                    { label: 'p99', data: p99Data, borderColor: '#f43f5e', tension: 0.4 }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { labels: { color: '#94a3b8' } } },
+                scales: {
+                    x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+                    y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+                }
+            }
+        });
+    </script>
+</body>
+</html>

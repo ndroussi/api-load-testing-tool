@@ -1,15 +1,16 @@
-feat(engine): [Phase 5] Complete Concurrency Coordinator and Terminal Dashboard
+feat(reporting): [Phase 6] Artifact Exporter, HTML Dashboard, and SLA Engine
 
 ## Architectural Scope & Key Deliverables
-- Implemented `Engine/LoadTestExecutionEngine.cs` serving as the main orchestration loop handling parallel `VirtualUserLoopAsync` dispatch via `EndpointFuzzingWorker`.
-- Wired Graceful Teardown mechanism with `Console.CancelKeyPress` intercept and strict 3-second `Task.WaitAsync` drain timeouts complying with NFR-4.
-- Implemented `Engine/StageScaleController.cs` calculating dynamic Virtual User concurrency using linear interpolation for Ramp Profile scenarios.
-- Implemented `Reporting/TerminalDashboardRenderer.cs` delivering a flicker-free `Spectre.Console` live UI tracking RPS, telemetry percentiles, phase latency breakdowns, and HTTP status codes dynamically.
+- Implemented `Models/LoadTestSummaryReport.cs` standardizing the output schema for CI/CD ingestion and telemetry archives.
+- Implemented `Configuration/SlaEvaluationService.cs` enabling rule-based threshold testing against `p50`, `p95`, `errorRate`, etc. for automated quality gates.
+- Built `Reporting/Templates/DashboardTemplate.html` utilizing `Scriban` templating and `Chart.js` for standalone Glassmorphism HTML reports.
+- Created `Reporting/ArtifactExporterService.cs` which serializes the summary JSON, aggregates raw metrics JSONL, and renders the interactive HTML artifact within isolated timestamped `TestResults` folders.
+- Wired SLA rules and artifact generation directly into the `Program.cs` lifecycle to guarantee telemetry serialization after test completion.
 
 ## Build Verification & Manual Testing Guidance
 - Compilation Status: Verified clean build via `dotnet build` (0 Errors, 0 Warnings).
-- Manual Verification Commands: Execute `dotnet run` to simulate a load test and observe UI refresh without fatal IOExceptions in redirected terminals.
+- Manual Verification Commands: Executed `dotnet run` demonstrating SLA failure simulation (`p95 < 500` triggered appropriately on real HTTP transit latency).
 
 ## Risk Notes & Handoff
-- Target RPS mode (`--rps`) maps logic to `PeriodicTimer` triggering fire-and-forget loops. High concurrency might bottleneck the single timer. Thread pooling scaling limits apply.
-- Unlocks Phase 6: Reporting Artifacts (`Scriban` HTML) and SLA CI/CD constraints.
+- Template loading assumes `.html` file resides in the output bin or working directory relative to runtime `AppDomain.CurrentDomain.BaseDirectory`. For global CLI deployments, embedding the template as a `.resx` string is recommended for zero-dependency execution.
+- Unlocks Phase 7: Root CLI Engine & Dependency Injection (`System.CommandLine`).
