@@ -1,16 +1,16 @@
-feat(exploring): [Phase 3 - Step 4] Wildcard Path Filtering Service
+feat(exploring): [Phase 3 - Step 5] OpenAPI Schema Ingestion & Endpoint Discovery Service
 
 ## Architectural Scope & Key Deliverables
-- Implemented `Exploring/EndpointFilterService.cs` providing wildcard path filtering (`IsPathAllowed` and `FilterEndpoints`).
-- Implemented path normalization (`/api/v1/Announces/list` -> `api/v1/Announces/list`) alongside comma-separated glob pattern splitting.
-- Enforced `spec.md Section 6.1.1` Superior Priority Exclude rule using `Microsoft.Extensions.FileSystemGlobbing.Matcher` (any match in `ExcludePaths` immediately rejects before `IncludePaths` evaluation).
-- Created `Models/DiscoveredEndpoint.cs` model (`HttpMethod`, `Path`, `Parameters`, `RequestBodySchema`, `RequiresAuthentication`).
-- Updated `Program.cs` to verify filtering behavior across mock endpoints (`/Announces/123`, `/Announces/list`, `/admin/Announces/purge`, and `/users/home`).
+- Implemented `Exploring/SwaggerParserService.cs` (`ParseAndDiscoverAsync`) supporting remote HTTP/HTTPS URLs (`HttpClientFactory.GetClient`), local filesystem paths, and raw JSON/YAML specifications using `Microsoft.OpenApi.Readers`.
+- Enforced malformed schema trapping per `spec.md Section 8.2`: logs `[bold red]FATAL: Malformed OpenAPI schema...[/]` and throws `InvalidOperationException("Malformed OpenAPI schema")`.
+- Extracts all operations (`GET`, `POST`, `PUT`, `DELETE`), parameters (`OpenApiParameter`), request bodies (`application/json` `OpenApiSchema`), and evaluates operation-level and global-level security definitions for `RequiresAuthentication`.
+- Routes discovered endpoints through `EndpointFilterService.FilterEndpoints(...)` ensuring wildcard rules (`IncludePaths` / `ExcludePaths`) apply at ingestion time.
+- Updated `Program.cs` to verify end-to-end OpenAPI v3 parsing and discovery against sample Swagger definition.
 
 ## Build Verification & Manual Testing Guidance
 - Compilation Status: Verified clean build via `dotnet build` (0 Errors, 0 Warnings).
-- Manual Verification Commands: Execute `dotnet run` to run the 4-endpoint mock filtering verification test and verify that only the 2 expected announce endpoints pass while admin and user paths are filtered out.
+- Manual Verification Commands: Execute `dotnet run` to parse the sample Swagger JSON string and verify that `/api/v1/Announces` is discovered while `/api/v1/admin/users` is filtered out by `ExcludePaths`.
 
 ## Risk Notes & Handoff
-- Wildcard glob filtering works with exact FileSystemGlobbing behavior and superior priority exclusion.
-- Unlocks Step 5: OpenAPI Schema Ingestion & Endpoint Discovery Service (`SwaggerParserService.cs`).
+- Schema discovery and filtering pipeline is complete and robust against malformed schemas.
+- Unlocks Step 6: CSV Credential Ingestion & OpenAPI Authentication Handshake (`AuthenticationService.cs`).

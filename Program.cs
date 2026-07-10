@@ -1,32 +1,61 @@
 using Accellware.ApiLoadTest.Exploring;
-using Accellware.ApiLoadTest.Models;
 
-Console.WriteLine("Step 4: Testing EndpointFilterService (Superior Priority Exclude vs Include) ...");
+Console.WriteLine("Step 5: Testing SwaggerParserService with embedded OpenAPI JSON string ...");
 
-var mockEndpoints = new List<DiscoveredEndpoint>
+string sampleSwaggerJson = """
 {
-    new() { HttpMethod = "GET", Path = "/api/v1/Announces/123" },
-    new() { HttpMethod = "GET", Path = "/api/v1/Announces/list" },
-    new() { HttpMethod = "DELETE", Path = "/api/v1/admin/Announces/purge" },
-    new() { HttpMethod = "GET", Path = "/api/v1/users/home" }
-};
+  "openapi": "3.0.1",
+  "info": {
+    "title": "Accellware Sample API",
+    "version": "v1"
+  },
+  "paths": {
+    "/api/v1/Announces": {
+      "get": {
+        "summary": "List announces",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer" }
+          }
+        ],
+        "security": [ { "Bearer": [] } ],
+        "responses": {
+          "200": { "description": "OK" }
+        }
+      }
+    },
+    "/api/v1/admin/users": {
+      "delete": {
+        "summary": "Delete user",
+        "responses": {
+          "204": { "description": "Deleted" }
+        }
+      }
+    }
+  }
+}
+""";
 
-var includePatterns = new List<string> { "api/**/Announces, api/**/Announces/*" };
-var excludePatterns = new List<string> { "api/**/admin/**" };
+var discovered = await SwaggerParserService.ParseAndDiscoverAsync(
+    sampleSwaggerJson,
+    includePaths: ["api/**/Announces"],
+    excludePaths: ["api/**/admin/**"]
+);
 
-var accepted = EndpointFilterService.FilterEndpoints(mockEndpoints, includePatterns, excludePatterns);
-
-Console.WriteLine($"[Accepted Count] {accepted.Count}");
-foreach (var ep in accepted)
+Console.WriteLine($"[Discovered Active Endpoints Count] {discovered.Count}");
+foreach (var ep in discovered)
 {
-    Console.WriteLine($" -> {ep.HttpMethod} {ep.Path}");
+    Console.WriteLine($" -> Method: {ep.HttpMethod} | Path: {ep.Path} | Parameters: {ep.Parameters.Count} | RequiresAuth: {ep.RequiresAuthentication}");
 }
 
-if (accepted.Count == 2 && accepted.Any(e => e.Path == "/api/v1/Announces/123") && accepted.Any(e => e.Path == "/api/v1/Announces/list"))
+if (discovered.Count == 1 && discovered[0].Path == "/api/v1/Announces" && discovered[0].RequiresAuthentication && discovered[0].Parameters.Count == 1)
 {
-    Console.WriteLine("Step 4 Verification PASSED: Exact 2 endpoints accepted; admin and user endpoints rejected accurately.");
+    Console.WriteLine("Step 5 Verification PASSED: OpenAPI schema parsed, filtered, and discovered accurately.");
 }
 else
 {
-    Console.WriteLine($"Step 4 Verification FAILED: Accepted count={accepted.Count}");
+    Console.WriteLine($"Step 5 Verification FAILED: Count={discovered.Count}");
 }
