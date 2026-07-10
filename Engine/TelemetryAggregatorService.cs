@@ -196,7 +196,7 @@ public sealed class TelemetryAggregatorService
 
     public async Task CompleteAndDrainAsync()
     {
-        _channel.Writer.Complete();
+        _channel.Writer.TryComplete();
         if (_processingTask is not null)
         {
             try
