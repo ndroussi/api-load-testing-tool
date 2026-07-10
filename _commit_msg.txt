@@ -1,15 +1,15 @@
-feat(engine): [Phase 5 - Step 8] Multi-Threaded Fuzzing Worker Engine
+feat(engine): [Phase 5] Complete Concurrency Coordinator and Terminal Dashboard
 
 ## Architectural Scope & Key Deliverables
-- Implemented `Engine/EndpointFuzzingWorker.cs` executing the core load generation loop for a specific Virtual User context.
-- Wires path interpolation (`InterpolateUrlPath`), payload generation (`GeneratePayload`), request tracking (`PhaseTimingHttpHandler.SendWithPhaseTimingAsync`), telemetry aggregation (`TelemetryAggregatorService`), and ID extraction (`ExtractAndCacheFromResponse`) into a cohesive, high-throughput loop.
-- Added strict token injection via `Authorization: Bearer` adhering to endpoint security definitions.
-- Updated `Program.cs` to execute a 2-second integration loop against a mock target to verify background telemetry and fuzzing pipeline throughput.
+- Implemented `Engine/LoadTestExecutionEngine.cs` serving as the main orchestration loop handling parallel `VirtualUserLoopAsync` dispatch via `EndpointFuzzingWorker`.
+- Wired Graceful Teardown mechanism with `Console.CancelKeyPress` intercept and strict 3-second `Task.WaitAsync` drain timeouts complying with NFR-4.
+- Implemented `Engine/StageScaleController.cs` calculating dynamic Virtual User concurrency using linear interpolation for Ramp Profile scenarios.
+- Implemented `Reporting/TerminalDashboardRenderer.cs` delivering a flicker-free `Spectre.Console` live UI tracking RPS, telemetry percentiles, phase latency breakdowns, and HTTP status codes dynamically.
 
 ## Build Verification & Manual Testing Guidance
 - Compilation Status: Verified clean build via `dotnet build` (0 Errors, 0 Warnings).
-- Manual Verification Commands: Execute `dotnet run` to launch a 2-second load cycle and observe the `TotalRequests` counter increment successfully.
+- Manual Verification Commands: Execute `dotnet run` to simulate a load test and observe UI refresh without fatal IOExceptions in redirected terminals.
 
 ## Risk Notes & Handoff
-- Worker loop currently runs with zero internal delay (max throughput). For Target RPS mode, orchestration logic will dispatch requests.
-- Unlocks Step 9: Terminal Live Dashboard & Interactive UX (`TerminalDashboardRenderer.cs`).
+- Target RPS mode (`--rps`) maps logic to `PeriodicTimer` triggering fire-and-forget loops. High concurrency might bottleneck the single timer. Thread pooling scaling limits apply.
+- Unlocks Phase 6: Reporting Artifacts (`Scriban` HTML) and SLA CI/CD constraints.

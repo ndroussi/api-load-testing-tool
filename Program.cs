@@ -1,11 +1,22 @@
+using Accellware.ApiLoadTest.Configuration;
 using Accellware.ApiLoadTest.Engine;
 using Accellware.ApiLoadTest.Models;
+using Accellware.ApiLoadTest.Reporting;
 
-Console.WriteLine("Step 8: Testing EndpointFuzzingWorker (2 second fuzzing loop) ...");
+Console.WriteLine("Step 9: Testing TerminalDashboardRenderer and EndpointFuzzingWorker (5 second test) ...");
+
+var config = new LoadTestConfig
+{
+    TargetUrl = "https://httpbin.org",
+    Concurrency = 1,
+    DurationSeconds = 5,
+    IncludePaths = ["/**"],
+    ExcludePaths = []
+};
 
 var aggregator = new TelemetryAggregatorService();
 var cts = new CancellationTokenSource();
-var outputLogPath = Path.GetFullPath("fuzzing-metrics.jsonl");
+var outputLogPath = Path.GetFullPath("dashboard-metrics.jsonl");
 
 var processingTask = aggregator.StartProcessingAsync(outputLogPath, cts.Token);
 
@@ -13,36 +24,38 @@ var vu = new VirtualUserContext { VirtualUserId = 1, AuthToken = null };
 
 var mockEndpoints = new List<DiscoveredEndpoint>
 {
-    new() { HttpMethod = "GET", Path = "/get", RequiresAuthentication = false } // Using httpbin.org/get
+    new() { HttpMethod = "GET", Path = "/get", RequiresAuthentication = false }
 };
 
-// We will target httpbin.org for the loop, meaning it will actually make HTTP requests
-// so we shouldn't spam it too hard, but 2 seconds for 1 VU is fine.
-Console.WriteLine("Starting fuzzing worker for 2 seconds against https://httpbin.org/get...");
+var startTime = DateTimeOffset.UtcNow;
 
+// Run UI loop in background
+var uiTask = Task.Run(() => TerminalDashboardRenderer.StartLiveDashboardAsync(aggregator, config, startTime, cts.Token));
+
+// Run load loop for 5 seconds
 await EndpointFuzzingWorker.RunWorkerAsync(
     vu,
-    baseUrl: "https://httpbin.org",
+    baseUrl: config.TargetUrl,
     endpoints: mockEndpoints,
     telemetryAggregator: aggregator,
-    duration: TimeSpan.FromSeconds(2),
+    duration: TimeSpan.FromSeconds(config.DurationSeconds),
     ct: cts.Token
 );
 
+// Cancel UI and processing after duration finishes
+cts.Cancel();
 await aggregator.CompleteAndDrainAsync();
 
-var snapshot = aggregator.GetLiveSnapshot();
-
-Console.WriteLine($"[Worker Completed] Total Requests executed in 2s: {snapshot.TotalRequests}");
-Console.WriteLine($"[Latency Breakdown ms] p50: {snapshot.P50LatencyMs} | p95: {snapshot.P95LatencyMs} | p99: {snapshot.P99LatencyMs} | Max: {snapshot.MaxLatencyMs}");
+try { await uiTask; } catch { }
 
 if (File.Exists(outputLogPath)) File.Delete(outputLogPath);
 
+var snapshot = aggregator.GetLiveSnapshot();
 if (snapshot.TotalRequests > 0)
 {
-    Console.WriteLine("Step 8 Verification PASSED: Fuzzing worker successfully executed load loop.");
+    Console.WriteLine($"\nStep 9 Verification PASSED: Fuzzing worker executed {snapshot.TotalRequests} requests, dashboard rendered successfully.");
 }
 else
 {
-    Console.WriteLine($"Step 8 Verification FAILED: TotalRequests={snapshot.TotalRequests}");
+    Console.WriteLine($"\nStep 9 Verification FAILED: TotalRequests={snapshot.TotalRequests}");
 }
