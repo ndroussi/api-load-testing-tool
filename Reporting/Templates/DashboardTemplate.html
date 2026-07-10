@@ -325,10 +325,17 @@
     <script>
         const timeData = {{ summary.time_series | object.to_json }};
         
-        const labels = timeData.map(d => d.TimestampSec + 's');
-        const p50Data = timeData.map(d => d.P50Ms);
-        const p95Data = timeData.map(d => d.P95Ms);
-        const p99Data = timeData.map(d => d.P99Ms);
+        const startTime = timeData.length > 0 ? (timeData[0].timestamp_sec ?? timeData[0].TimestampSec ?? 0) : 0;
+        const labels = timeData.map((d, idx) => {
+            const sec = (d.timestamp_sec ?? d.TimestampSec);
+            if (sec !== undefined && startTime > 0 && sec >= startTime) {
+                return (sec - startTime) + 's';
+            }
+            return idx + 's';
+        });
+        const p50Data = timeData.map(d => d.p50_ms ?? d.P50Ms ?? 0);
+        const p95Data = timeData.map(d => d.p95_ms ?? d.P95Ms ?? 0);
+        const p99Data = timeData.map(d => d.p99_ms ?? d.P99Ms ?? 0);
 
         new Chart(document.getElementById('latencyChart'), {
             type: 'line',

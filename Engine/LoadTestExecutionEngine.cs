@@ -1,3 +1,4 @@
+using System.Threading;
 using Accellware.ApiLoadTest.Configuration;
 using Accellware.ApiLoadTest.Models;
 
@@ -89,20 +90,46 @@ public sealed class LoadTestExecutionEngine
 
     private async Task RunTargetRpsAsync(LoadTestConfig config, List<DiscoveredEndpoint> endpoints, List<VirtualUserContext> vus, TimeSpan duration, CancellationToken ct)
     {
-        // Simple Target RPS dispatcher
-        var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(1000.0 / (config.TargetRps ?? 1)));
+        int targetRps = config.TargetRps ?? 1;
+        // Use a 10ms tick interval (or 1000/Rps if RPS < 100) to ensure smooth frequency and avoid OS clock resolution bottlenecks
+        double intervalMs = Math.Max(1.0, Math.Min(15.0, 1000.0 / targetRps));
+        var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(intervalMs));
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        
+        long requestsDispatched = 0;
         int vuIndex = 0;
+        int inFlight = 0;
+        int maxInFlight = Math.Max(config.Concurrency * 10, targetRps * 5); // Safety limit against thread exhaustion if target server hangs
 
         while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
         {
-            if (stopwatch.Elapsed > duration) break;
-            
-            var vu = vus[vuIndex % vus.Count];
-            vuIndex++;
+            if (stopwatch.Elapsed >= duration) break;
 
-            // Fire and forget individual request dispatch
-            _ = Task.Run(() => EndpointFuzzingWorker.RunWorkerAsync(vu, config, endpoints, _telemetryAggregator, TimeSpan.Zero, ct));
+            long targetRequests = (long)(stopwatch.Elapsed.TotalSeconds * targetRps);
+            long toDispatch = targetRequests - requestsDispatched;
+
+            for (long i = 0; i < toDispatch; i++)
+            {
+                if (stopwatch.Elapsed >= duration) break;
+                if (Volatile.Read(ref inFlight) >= maxInFlight) break; // Safety backpressure
+
+                var vu = vus[vuIndex % vus.Count];
+                vuIndex = (vuIndex + 1) % vus.Count;
+                requestsDispatched++;
+
+                Interlocked.Increment(ref inFlight);
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await EndpointFuzzingWorker.RunWorkerAsync(vu, config, endpoints, _telemetryAggregator, TimeSpan.Zero, ct).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        Interlocked.Decrement(ref inFlight);
+                    }
+                });
+            }
         }
     }
 
