@@ -1,0 +1,247 @@
+using System.Diagnostics;
+using System.Text.Json;
+using System.Threading.Channels;
+using Accellware.ApiLoadTest.Models;
+
+namespace Accellware.ApiLoadTest.Engine;
+
+public sealed class TelemetryAggregatorService
+{
+    private readonly Channel<RequestTelemetryRecord> _channel;
+    private readonly Queue<RequestTelemetryRecord> _rollingWindow = new();
+    private readonly object _metricsLock = new();
+    private readonly long[] _histogramBuckets = new long[2048];
+
+    private long _totalRequests;
+    private long _total2xx;
+    private long _total4xx;
+    private long _total5xx;
+    private long _totalTimeouts;
+    private double _sumLatencyMs;
+    private double _sumDnsMs;
+    private double _sumConnectMs;
+    private double _sumTlsMs;
+    private double _sumTtfbMs;
+    private double _sumDownloadMs;
+    private double _maxLatencyMs;
+
+    private Task? _processingTask;
+
+    public TelemetryAggregatorService()
+    {
+        // Enforce memory bounding NFR-2 per tech-decisions.md Section 2.1
+        _channel = Channel.CreateBounded<RequestTelemetryRecord>(new BoundedChannelOptions(50_000)
+        {
+            SingleReader = true,
+            SingleWriter = false,
+            FullMode = BoundedChannelFullMode.Wait
+        });
+    }
+
+    public void Enqueue(RequestTelemetryRecord record)
+    {
+        _channel.Writer.TryWrite(record);
+    }
+
+    public Task StartProcessingAsync(string outputLogFilePath, CancellationToken ct = default)
+    {
+        _processingTask = ProcessLoopAsync(outputLogFilePath, ct);
+        return _processingTask;
+    }
+
+    private async Task ProcessLoopAsync(string outputLogFilePath, CancellationToken ct)
+    {
+        var dir = Path.GetDirectoryName(outputLogFilePath);
+        if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+
+        await using var fileStream = new FileStream(outputLogFilePath, FileMode.Create, FileAccess.Write, FileShare.Read, 65536, FileOptions.Asynchronous);
+        await using var writer = new Utf8JsonWriter(fileStream, new JsonWriterOptions { Indented = false });
+
+        int unflushCount = 0;
+        long lastFlushTimestamp = Stopwatch.GetTimestamp();
+
+        try
+        {
+            await foreach (var record in _channel.Reader.ReadAllAsync(ct).ConfigureAwait(false))
+            {
+                lock (_metricsLock)
+                {
+                    long nowEpoch = record.TimestampEpochMs;
+                    _rollingWindow.Enqueue(record);
+
+                    while (_rollingWindow.Count > 0 && nowEpoch - _rollingWindow.Peek().TimestampEpochMs > 10_000)
+                    {
+                        _rollingWindow.Dequeue();
+                    }
+
+                    _totalRequests++;
+                    if (record.IsSuccess && record.StatusCode is >= 200 and < 300) _total2xx++;
+                    else if (record.StatusCode is >= 400 and < 500) _total4xx++;
+                    else if (record.StatusCode is >= 500 and < 600) _total5xx++;
+                    else if (record.StatusCode == 504) _totalTimeouts++;
+                    else if (!record.IsSuccess) _total5xx++;
+
+                    _sumLatencyMs += record.TotalMs;
+                    _sumDnsMs += record.DnsMs;
+                    _sumConnectMs += record.ConnectMs;
+                    _sumTlsMs += record.TlsMs;
+                    _sumTtfbMs += record.TtfbMs;
+                    _sumDownloadMs += record.DownloadMs;
+                    if (record.TotalMs > _maxLatencyMs) _maxLatencyMs = record.TotalMs;
+                }
+
+                writer.WriteStartObject();
+                writer.WriteNumber("t", record.TimestampEpochMs);
+                writer.WriteString("m", record.HttpMethod);
+                writer.WriteString("u", record.EndpointPath);
+                writer.WriteNumber("s", record.StatusCode);
+                writer.WriteNumber("tot", Math.Round(record.TotalMs, 2));
+                writer.WriteNumber("dns", Math.Round(record.DnsMs, 2));
+                writer.WriteNumber("conn", Math.Round(record.ConnectMs, 2));
+                writer.WriteNumber("tls", Math.Round(record.TlsMs, 2));
+                writer.WriteNumber("ttfb", Math.Round(record.TtfbMs, 2));
+                writer.WriteNumber("dl", Math.Round(record.DownloadMs, 2));
+                writer.WriteEndObject();
+                await writer.FlushAsync(ct).ConfigureAwait(false);
+                await fileStream.WriteAsync("\n"u8.ToArray(), ct).ConfigureAwait(false);
+                writer.Reset(fileStream);
+
+                unflushCount++;
+                long nowTicks = Stopwatch.GetTimestamp();
+                if (unflushCount >= 1000 || Stopwatch.GetElapsedTime(lastFlushTimestamp, nowTicks).TotalSeconds >= 5.0)
+                {
+                    await fileStream.FlushAsync(ct).ConfigureAwait(false);
+                    unflushCount = 0;
+                    lastFlushTimestamp = nowTicks;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Expected during cancellation
+        }
+        finally
+        {
+            await writer.FlushAsync(CancellationToken.None).ConfigureAwait(false);
+            await fileStream.FlushAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    public LiveMetricsSummary GetLiveSnapshot()
+    {
+        lock (_metricsLock)
+        {
+            long nowEpoch = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            while (_rollingWindow.Count > 0 && nowEpoch - _rollingWindow.Peek().TimestampEpochMs > 10_000)
+            {
+                _rollingWindow.Dequeue();
+            }
+
+            long reqCount = _rollingWindow.Count;
+            double currentRps = 0;
+            double p50 = 0, p90 = 0, p95 = 0, p99 = 0;
+
+            if (reqCount > 0)
+            {
+                long oldestEpoch = _rollingWindow.Peek().TimestampEpochMs;
+                double windowSeconds = Math.Max(1.0, (nowEpoch - oldestEpoch) / 1000.0);
+                currentRps = reqCount / windowSeconds;
+
+                Array.Clear(_histogramBuckets, 0, _histogramBuckets.Length);
+
+                foreach (var rec in _rollingWindow)
+                {
+                    int idx = GetBucketIndex(rec.TotalMs);
+                    _histogramBuckets[idx]++;
+                }
+
+                p50 = GetPercentileFromHistogram(_histogramBuckets, reqCount, 0.50);
+                p90 = GetPercentileFromHistogram(_histogramBuckets, reqCount, 0.90);
+                p95 = GetPercentileFromHistogram(_histogramBuckets, reqCount, 0.95);
+                p99 = GetPercentileFromHistogram(_histogramBuckets, reqCount, 0.99);
+            }
+
+            double avgLat = _totalRequests > 0 ? _sumLatencyMs / _totalRequests : 0;
+            double avgDns = _totalRequests > 0 ? _sumDnsMs / _totalRequests : 0;
+            double avgConn = _totalRequests > 0 ? _sumConnectMs / _totalRequests : 0;
+            double avgTls = _totalRequests > 0 ? _sumTlsMs / _totalRequests : 0;
+            double avgTtfb = _totalRequests > 0 ? _sumTtfbMs / _totalRequests : 0;
+            double avgDl = _totalRequests > 0 ? _sumDownloadMs / _totalRequests : 0;
+
+            return new LiveMetricsSummary
+            {
+                TotalRequests = _totalRequests,
+                TotalSuccess2xx = _total2xx,
+                TotalErrors4xx = _total4xx,
+                TotalErrors5xx = _total5xx,
+                TotalTimeouts = _totalTimeouts,
+                CurrentRps = Math.Round(currentRps, 2),
+                AvgLatencyMs = Math.Round(avgLat, 2),
+                P50LatencyMs = Math.Round(p50, 2),
+                P90LatencyMs = Math.Round(p90, 2),
+                P95LatencyMs = Math.Round(p95, 2),
+                P99LatencyMs = Math.Round(p99, 2),
+                MaxLatencyMs = Math.Round(_maxLatencyMs, 2),
+                AvgDnsMs = Math.Round(avgDns, 2),
+                AvgConnectMs = Math.Round(avgConn, 2),
+                AvgTlsMs = Math.Round(avgTls, 2),
+                AvgTtfbMs = Math.Round(avgTtfb, 2),
+                AvgDownloadMs = Math.Round(avgDl, 2)
+            };
+        }
+    }
+
+    public async Task CompleteAndDrainAsync()
+    {
+        _channel.Writer.Complete();
+        if (_processingTask is not null)
+        {
+            try
+            {
+                await _processingTask.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+    }
+
+    private static int GetBucketIndex(double totalMs)
+    {
+        if (totalMs < 1000)
+        {
+            return Math.Clamp((int)totalMs, 0, 999);
+        }
+        if (totalMs < 10000)
+        {
+            return Math.Clamp(1000 + (int)((totalMs - 1000) / 10), 1000, 1899);
+        }
+        if (totalMs < 60000)
+        {
+            return Math.Clamp(1900 + (int)((totalMs - 10000) / 500), 1900, 1999);
+        }
+        return 2000;
+    }
+
+    private static double GetPercentileFromHistogram(long[] buckets, long totalCount, double percentile)
+    {
+        long targetCount = (long)Math.Ceiling(totalCount * percentile);
+        long accumulated = 0;
+
+        for (int i = 0; i < buckets.Length; i++)
+        {
+            accumulated += buckets[i];
+            if (accumulated >= targetCount)
+            {
+                if (i < 1000) return i;
+                if (i < 1900) return 1000 + (i - 1000) * 10;
+                if (i < 2000) return 10000 + (i - 1900) * 500;
+                return 60000;
+            }
+        }
+        return 0;
+    }
+}

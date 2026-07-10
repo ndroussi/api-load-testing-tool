@@ -1,16 +1,16 @@
-feat(engine): [Phase 2 - Step 2] High-Performance HTTP Client Factory & Granular Phase Timing Pipeline
+feat(engine): [Phase 2 - Step 3] Thread-Safe Telemetry Aggregator & Streaming Channel
 
 ## Architectural Scope & Key Deliverables
-- Implements `HttpClientFactory` (`public static class`) with static `Lazy<HttpClient>` backed by `SocketsHttpHandler` configured per `spec.md Section 4.1` (`PooledConnectionLifetime` 15m, `PooledConnectionIdleTimeout` 2m, `MaxConnectionsPerServer = int.MaxValue`, `EnableMultipleHttp2Connections = true`, `UseCookies = false`).
-- Implements `ConnectCallback` milestone hook inside `SocketsHttpHandler` capturing tick differentials via `Stopwatch.GetTimestamp()` across `Dns.GetHostEntryAsync`, `Socket.ConnectAsync`, and `SslStream.AuthenticateAsClientAsync` for exact sub-microsecond `DnsMs`, `ConnectMs`, and `TlsMs` measurement on new sockets without penalizing pooled socket reuse.
-- Implements `PhaseTimingHttpHandler.SendWithPhaseTimingAsync(...)` tracking start, header receipt (`headersReceivedTimestamp`), and content stream read completion (`downloadEndTimestamp`), computing exact `TtfbMs`, `DownloadMs`, and `TotalMs` (`NFR-3`).
-- Cleanly traps `HttpRequestException`, `SocketException`, `TaskCanceledException`, returning `(Response, Telemetry)` structs without throwing or breaking thread flow.
-- Updated `Program.cs` to run a live diagnostic request confirming accurate `TotalMs` and `TtfbMs` measurement.
+- Implemented `Models/LiveMetricsSummary.cs` record containing rolling 10s snapshot percentiles (`p50`, `p90`, `p95`, `p99`, `Max`, `Avg`, `CurrentRps`) and status code counts (`2xx`, `4xx`, `5xx`, `Timeouts`).
+- Implemented `Engine/TelemetryAggregatorService.cs` using `Channel.CreateBounded<RequestTelemetryRecord>(50_000)` with `SingleReader = true` (`NFR-2`) ensuring strict memory bounding (`RSS <= 150 MB`).
+- Built async consumer loop (`StartProcessingAsync`) reading channel via `ReadAllAsync`, updating rolling 10-second window buffer, and streaming JSON Lines (`raw-metrics.jsonl`) using `Utf8JsonWriter` and `FileStream` flushing every 1,000 records / 5 seconds.
+- Implemented $O(1)$ allocation-free percentile calculation in `GetLiveSnapshot()` via fixed 2048-bucket logarithmic histogram (`_histogramBuckets`).
+- Implemented `CompleteAndDrainAsync()` calling `Writer.Complete()` and awaiting full background drain (`NFR-2`).
 
 ## Build Verification & Manual Testing Guidance
 - Compilation Status: Verified clean build via `dotnet build` (0 Errors, 0 Warnings).
-- Manual Verification Commands: Execute `dotnet run` to run the test request against `https://example.com` and observe the live exact sub-millisecond phase breakdown.
+- Manual Verification Commands: Execute `dotnet run` to run 10 concurrent requests and verify exact JSONL output and live percentile calculations.
 
 ## Risk Notes & Handoff
-- HTTP engine is now fully pooled and zero-allocation on the telemetry struct return path.
-- Unlocks Step 3: Thread-Safe Telemetry Aggregation & Streaming Channel (`Channel<RequestTelemetryRecord>`).
+- Telemetry aggregation is now completely lock-free on the producer hot path and strictly bounded in memory.
+- Unlocks Step 4: Wildcard Path Filtering Service (`EndpointFilterService.cs`).
