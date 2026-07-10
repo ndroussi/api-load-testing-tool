@@ -1,16 +1,16 @@
-feat(exploring): [Phase 3 - Step 5] OpenAPI Schema Ingestion & Endpoint Discovery Service
+feat(exploring): [Phase 4 - Step 6] CSV Credential Ingestion & OpenAPI Authentication Handshake
 
 ## Architectural Scope & Key Deliverables
-- Implemented `Exploring/SwaggerParserService.cs` (`ParseAndDiscoverAsync`) supporting remote HTTP/HTTPS URLs (`HttpClientFactory.GetClient`), local filesystem paths, and raw JSON/YAML specifications using `Microsoft.OpenApi.Readers`.
-- Enforced malformed schema trapping per `spec.md Section 8.2`: logs `[bold red]FATAL: Malformed OpenAPI schema...[/]` and throws `InvalidOperationException("Malformed OpenAPI schema")`.
-- Extracts all operations (`GET`, `POST`, `PUT`, `DELETE`), parameters (`OpenApiParameter`), request bodies (`application/json` `OpenApiSchema`), and evaluates operation-level and global-level security definitions for `RequiresAuthentication`.
-- Routes discovered endpoints through `EndpointFilterService.FilterEndpoints(...)` ensuring wildcard rules (`IncludePaths` / `ExcludePaths`) apply at ingestion time.
-- Updated `Program.cs` to verify end-to-end OpenAPI v3 parsing and discovery against sample Swagger definition.
+- Implemented `Models/VirtualUserContext.cs` modeling Virtual User state and token caching.
+- Implemented `Exploring/AuthenticationService.cs` handling credential loading (`LoadCredentialsFromCsv`) and `spec.md Section 8.2` compliant round-robin recycling across requested VUs.
+- Built parallel login handshake pipeline (`AuthenticateVirtualUsersAsync` with `MaxDegreeOfParallelism = 10`) dispatching token requests and auto-extracting Bearer tokens via explicit JSONPath or robust token property scans (`token`, `accessToken`, `jwt`).
+- Updated `PhaseTimingHttpHandler.cs` with `bufferResponse` option to allow response body introspection for token extraction without breaking allocation constraints on standard telemetry hot-paths.
+- Updated `Program.cs` to test the full CSV load, round-robin, and mocked endpoint token extraction.
 
 ## Build Verification & Manual Testing Guidance
 - Compilation Status: Verified clean build via `dotnet build` (0 Errors, 0 Warnings).
-- Manual Verification Commands: Execute `dotnet run` to parse the sample Swagger JSON string and verify that `/api/v1/Announces` is discovered while `/api/v1/admin/users` is filtered out by `ExcludePaths`.
+- Manual Verification Commands: Execute `dotnet run` to verify that 2 CSV credentials are round-robin assigned across 3 VUs and the token extraction mock succeeds.
 
 ## Risk Notes & Handoff
-- Schema discovery and filtering pipeline is complete and robust against malformed schemas.
-- Unlocks Step 6: CSV Credential Ingestion & OpenAPI Authentication Handshake (`AuthenticationService.cs`).
+- HTTP timing intercepts correctly yield response bodies during setup phases while staying lock-free during active load generation.
+- Unlocks Step 7: Stateful Entity Cache (`SessionEntityCache.cs`) & Schema Fuzzing Engine.

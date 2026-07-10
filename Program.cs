@@ -1,61 +1,53 @@
 using Accellware.ApiLoadTest.Exploring;
+using Accellware.ApiLoadTest.Models;
 
-Console.WriteLine("Step 5: Testing SwaggerParserService with embedded OpenAPI JSON string ...");
+Console.WriteLine("Step 6: Testing AuthenticationService with CSV ingestion and parallel login handshake ...");
 
-string sampleSwaggerJson = """
+string csvPath = Path.GetFullPath("test_credentials.csv");
+await File.WriteAllTextAsync(csvPath, """
+user1,secret1,Admin
+user2,secret2,User
+""");
+
+var creds = AuthenticationService.LoadCredentialsFromCsv(csvPath);
+Console.WriteLine($"[CSV Loaded] {creds.Count} credentials.");
+
+var vus = new List<VirtualUserContext>
 {
-  "openapi": "3.0.1",
-  "info": {
-    "title": "Accellware Sample API",
-    "version": "v1"
-  },
-  "paths": {
-    "/api/v1/Announces": {
-      "get": {
-        "summary": "List announces",
-        "parameters": [
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": { "type": "integer" }
-          }
-        ],
-        "security": [ { "Bearer": [] } ],
-        "responses": {
-          "200": { "description": "OK" }
-        }
-      }
-    },
-    "/api/v1/admin/users": {
-      "delete": {
-        "summary": "Delete user",
-        "responses": {
-          "204": { "description": "Deleted" }
-        }
-      }
-    }
-  }
-}
-""";
+    new() { VirtualUserId = 1 },
+    new() { VirtualUserId = 2 },
+    new() { VirtualUserId = 3 }
+};
 
-var discovered = await SwaggerParserService.ParseAndDiscoverAsync(
-    sampleSwaggerJson,
-    includePaths: ["api/**/Announces"],
-    excludePaths: ["api/**/admin/**"]
+AuthenticationService.AssignCredentialsRoundRobin(vus, creds);
+
+Console.WriteLine($"[Round-Robin Assignment check] VU1: {vus[0].AssignedCredential?.Username} | VU2: {vus[1].AssignedCredential?.Username} | VU3: {vus[2].AssignedCredential?.Username}");
+
+await AuthenticationService.AuthenticateVirtualUsersAsync(
+    vus,
+    baseUrl: "https://httpbin.org",
+    endpoints: new List<DiscoveredEndpoint>(),
+    customAuthEndpoint: "/post",
+    customTokenJsonPath: "url"
 );
 
-Console.WriteLine($"[Discovered Active Endpoints Count] {discovered.Count}");
-foreach (var ep in discovered)
+int authedCount = vus.Count(v => !string.IsNullOrEmpty(v.AuthToken));
+Console.WriteLine($"[Authenticated VUs] {authedCount} / {vus.Count}");
+foreach (var v in vus)
 {
-    Console.WriteLine($" -> Method: {ep.HttpMethod} | Path: {ep.Path} | Parameters: {ep.Parameters.Count} | RequiresAuth: {ep.RequiresAuthentication}");
+    Console.WriteLine($" -> VU {v.VirtualUserId}: {v.AuthToken?.Substring(0, Math.Min(30, v.AuthToken?.Length ?? 0))}...");
 }
 
-if (discovered.Count == 1 && discovered[0].Path == "/api/v1/Announces" && discovered[0].RequiresAuthentication && discovered[0].Parameters.Count == 1)
+if (File.Exists(csvPath))
 {
-    Console.WriteLine("Step 5 Verification PASSED: OpenAPI schema parsed, filtered, and discovered accurately.");
+    File.Delete(csvPath);
+}
+
+if (authedCount == 3 && vus[2].AssignedCredential?.Username == "user1" && vus[2].AuthToken == "Bearer https://httpbin.org/post")
+{
+    Console.WriteLine("Step 6 Verification PASSED: Round-robin recycling and token extraction succeeded.");
 }
 else
 {
-    Console.WriteLine($"Step 5 Verification FAILED: Count={discovered.Count}");
+    Console.WriteLine($"Step 6 Verification FAILED: authedCount={authedCount}");
 }

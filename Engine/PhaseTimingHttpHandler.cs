@@ -22,7 +22,7 @@ public static class PhaseTimingHttpHandler
     }
 
     public static async Task<(HttpResponseMessage? Response, RequestTelemetryRecord Telemetry)> SendWithPhaseTimingAsync(
-        HttpRequestMessage request, CancellationToken ct = default)
+        HttpRequestMessage request, bool bufferResponse = false, CancellationToken ct = default)
     {
         var milestones = new SocketTimingMilestones();
         CurrentMilestones = milestones;
@@ -39,7 +39,14 @@ public static class PhaseTimingHttpHandler
             double ttfbMs = rawTtfbMs >= socketSetupMs && socketSetupMs > 0 ? rawTtfbMs - socketSetupMs : rawTtfbMs;
 
             long downloadStartTimestamp = Stopwatch.GetTimestamp();
-            await response.Content.CopyToAsync(Stream.Null, ct).ConfigureAwait(false);
+            if (bufferResponse)
+            {
+                await response.Content.LoadIntoBufferAsync().ConfigureAwait(false);
+            }
+            else
+            {
+                await response.Content.CopyToAsync(Stream.Null, ct).ConfigureAwait(false);
+            }
             long downloadEndTimestamp = Stopwatch.GetTimestamp();
 
             double downloadMs = Stopwatch.GetElapsedTime(downloadStartTimestamp, downloadEndTimestamp).TotalMilliseconds;
