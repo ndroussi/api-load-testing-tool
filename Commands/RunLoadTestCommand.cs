@@ -70,6 +70,22 @@ public class RunLoadTestCommand : AsyncCommand<RunLoadTestCommand.Settings>
         [CommandOption("--fail-on-sla")]
         [Description("Fail process with exit code 1 if SLA is violated")]
         public bool FailOnSla { get; set; }
+
+        [CommandOption("--error-sample-rate <PCT>")]
+        [Description("Percentage of 4xx/5xx errors to sample and save (0.01 to 100)")]
+        public double ErrorSampleRatePercent { get; set; } = 0.5;
+
+        [CommandOption("--shift-headers <BOOL>")]
+        [Description("Enable shifting/randomizing load testing headers (User-Agent, X-Forwarded-For) to bypass WAF/flood protections")]
+        public bool? ShiftHeaders { get; set; }
+
+        [CommandOption("--randomize-user-agent <BOOL>")]
+        [Description("Randomize User-Agent header for each request")]
+        public bool? RandomizeUserAgent { get; set; }
+
+        [CommandOption("--randomize-x-forwarded-for <BOOL>")]
+        [Description("Include randomized X-Forwarded-For and X-Real-IP headers for each request")]
+        public bool? RandomizeXForwardedFor { get; set; }
     }
 
     public override async Task<int> ExecuteAsync(CommandContext context, Settings settings)
@@ -77,6 +93,12 @@ public class RunLoadTestCommand : AsyncCommand<RunLoadTestCommand.Settings>
         if (string.IsNullOrWhiteSpace(settings.TargetUrl))
         {
             Spectre.Console.AnsiConsole.MarkupLine("[bold red]Error: Target URL (-u) is required.[/]");
+            return 1;
+        }
+
+        if (settings.ErrorSampleRatePercent < 0.01 || settings.ErrorSampleRatePercent > 100.0)
+        {
+            Spectre.Console.AnsiConsole.MarkupLine("[bold red]Error: --error-sample-rate must be a percentage between 0.01 and 100.[/]");
             return 1;
         }
 
@@ -88,8 +110,13 @@ public class RunLoadTestCommand : AsyncCommand<RunLoadTestCommand.Settings>
             TargetRps = settings.TargetRps,
             IncludePaths = string.IsNullOrWhiteSpace(settings.IncludePathsRaw) ? new List<string> { "/**" } : settings.IncludePathsRaw.Split(',').Select(s => s.Trim()).ToList(),
             ExcludePaths = string.IsNullOrWhiteSpace(settings.ExcludePathsRaw) ? new List<string>() : settings.ExcludePathsRaw.Split(',').Select(s => s.Trim()).ToList(),
-            SlaRules = new List<SlaRule>()
+            SlaRules = new List<SlaRule>(),
+            ErrorSampleRatePercent = settings.ErrorSampleRatePercent,
+            ShiftHeaders = settings.ShiftHeaders ?? true,
+            RandomizeUserAgent = settings.RandomizeUserAgent ?? true,
+            RandomizeXForwardedFor = settings.RandomizeXForwardedFor ?? true
         };
+        _telemetryAggregator.ErrorSampleRatePercent = config.ErrorSampleRatePercent;
 
         if (settings.SlaMaxP95Ms.HasValue)
             config.SlaRules.Add(new SlaRule { TargetMetric = "p95", Operator = "<=", ThresholdValue = settings.SlaMaxP95Ms.Value });
@@ -99,12 +126,21 @@ public class RunLoadTestCommand : AsyncCommand<RunLoadTestCommand.Settings>
         List<DiscoveredEndpoint> endpoints = new();
         if (!string.IsNullOrWhiteSpace(settings.SwaggerPath))
         {
-            endpoints = await SwaggerParserService.ParseAndDiscoverAsync(settings.SwaggerPath, config.IncludePaths, config.ExcludePaths, CancellationToken.None);
+            endpoints = await SwaggerParserService.ParseAndDiscoverAsync(settings.SwaggerPath, config.IncludePaths, config.ExcludePaths, config: config, ct: CancellationToken.None);
         }
-        
-        if (endpoints.Count == 0)
+        else
         {
             endpoints.Add(new DiscoveredEndpoint { HttpMethod = "GET", Path = "/", RequiresAuthentication = false });
+            if (!string.IsNullOrWhiteSpace(settings.IncludePathsRaw) || !string.IsNullOrWhiteSpace(settings.ExcludePathsRaw))
+            {
+                endpoints = EndpointFilterService.FilterEndpoints(endpoints, config.IncludePaths, config.ExcludePaths);
+            }
+        }
+
+        if (endpoints.Count == 0)
+        {
+            Spectre.Console.AnsiConsole.MarkupLine("[bold yellow]Warning: 0 active endpoints found. Halting process.[/]");
+            return 1;
         }
 
         var vus = new List<VirtualUserContext>();
@@ -117,7 +153,7 @@ public class RunLoadTestCommand : AsyncCommand<RunLoadTestCommand.Settings>
         {
             var credentials = AuthenticationService.LoadCredentialsFromCsv(settings.CredentialsCsvPath);
             AuthenticationService.AssignCredentialsRoundRobin(vus, credentials);
-            await AuthenticationService.AuthenticateVirtualUsersAsync(vus, config.TargetUrl, endpoints, telemetryAggregator: _telemetryAggregator, ct: CancellationToken.None);
+            await AuthenticationService.AuthenticateVirtualUsersAsync(vus, config.TargetUrl, endpoints, config: config, telemetryAggregator: _telemetryAggregator, ct: CancellationToken.None);
         }
 
         using var appCts = new CancellationTokenSource();
@@ -156,9 +192,10 @@ public class RunLoadTestCommand : AsyncCommand<RunLoadTestCommand.Settings>
                 RpsPeak: snapshot.CurrentRps,
                 LatencyPercentiles: new LatencyPercentilesMs(snapshot.P50LatencyMs, snapshot.P90LatencyMs, snapshot.P95LatencyMs, snapshot.P99LatencyMs, snapshot.MaxLatencyMs)),
             PhaseBreakdown = new PhaseTimingAveragesMs(snapshot.AvgDnsMs, snapshot.AvgConnectMs, snapshot.AvgTlsMs, snapshot.AvgTtfbMs, snapshot.AvgDownloadMs),
-            Endpoints = new List<EndpointBreakdownRecord>(),
+            Endpoints = _telemetryAggregator.GetEndpointBreakdowns(),
             SlaResults = new SlaEvaluationResult(true, new List<SlaEvaluation>()),
-            TimeSeries = new List<TimeSeriesDataPoint>()
+            TimeSeries = _telemetryAggregator.GetTimeSeries(),
+            ErrorSamples = _telemetryAggregator.GetErrorSamples()
         };
 
         var slaResult = SlaEvaluationService.Evaluate(config, report.Summary);
@@ -184,6 +221,11 @@ public class RunLoadTestCommand : AsyncCommand<RunLoadTestCommand.Settings>
         else
         {
             Spectre.Console.AnsiConsole.MarkupLine("[bold green]All SLA validations passed.[/]");
+        }
+
+        if (report.ErrorSamples is not null && report.ErrorSamples.Count > 0)
+        {
+            Spectre.Console.AnsiConsole.MarkupLine($"[bold yellow]Captured {report.ErrorSamples.Count} error sample(s) at {config.ErrorSampleRatePercent}% sampling rate. Saved to error-samples.json[/]");
         }
 
         Console.WriteLine($"Artifacts saved to: {finalOutputDir}");

@@ -13,6 +13,12 @@ public static class FuzzingGeneratorService
     {
         string name = parameter.Name;
         
+        if (name.Equals("culture", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("accept-language", StringComparison.OrdinalIgnoreCase))
+        {
+            return "en";
+        }
+
         if (name.Contains("Id", StringComparison.OrdinalIgnoreCase))
         {
             var cachedId = entityCache.GetRandomEntityId(name);
@@ -45,6 +51,12 @@ public static class FuzzingGeneratorService
     private static object? GenerateValueForSchema(OpenApiSchema? schema, string propertyName, SessionEntityCache entityCache)
     {
         if (schema is null) return null;
+
+        if (propertyName.Equals("culture", StringComparison.OrdinalIgnoreCase) ||
+            propertyName.Equals("accept-language", StringComparison.OrdinalIgnoreCase))
+        {
+            return "en";
+        }
 
         if (propertyName.Contains("Id", StringComparison.OrdinalIgnoreCase))
         {
@@ -102,16 +114,31 @@ public static class FuzzingGeneratorService
             if (endIdx != -1)
             {
                 string key = sb.ToString().Substring(startIdx + 1, endIdx - startIdx - 1);
-                string? cachedVal = entityCache.GetRandomEntityId(key);
-                if (cachedVal is not null)
+                string? replacement = null;
+
+                if (key.Equals("culture", StringComparison.OrdinalIgnoreCase))
                 {
-                    sb.Replace("{" + key + "}", cachedVal);
+                    replacement = "en";
                 }
-                else if (key.Contains("Id", StringComparison.OrdinalIgnoreCase))
+                else
                 {
-                    sb.Replace("{" + key + "}", Rng.Next(1, 1000).ToString());
+                    replacement = entityCache.GetRandomEntityId(key);
+                    if (replacement is null && key.Contains("Id", StringComparison.OrdinalIgnoreCase))
+                    {
+                        replacement = Rng.Next(1, 1000).ToString();
+                    }
                 }
-                startIdx = endIdx + 1;
+
+                if (replacement is not null)
+                {
+                    sb.Remove(startIdx, endIdx - startIdx + 1);
+                    sb.Insert(startIdx, replacement);
+                    startIdx += replacement.Length;
+                }
+                else
+                {
+                    startIdx = endIdx + 1;
+                }
             }
             else
             {

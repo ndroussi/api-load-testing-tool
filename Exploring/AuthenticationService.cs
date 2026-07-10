@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Spectre.Console;
+using Accellware.ApiLoadTest.Configuration;
 using Accellware.ApiLoadTest.Engine;
 using Accellware.ApiLoadTest.Models;
 
@@ -62,6 +63,7 @@ public static class AuthenticationService
         List<VirtualUserContext> vus,
         string baseUrl,
         List<DiscoveredEndpoint> endpoints,
+        LoadTestConfig? config = null,
         string? customAuthEndpoint = null,
         string? customTokenJsonPath = null,
         TelemetryAggregatorService? telemetryAggregator = null,
@@ -114,6 +116,8 @@ public static class AuthenticationService
             {
                 Content = new StringContent(jsonPayload, Encoding.UTF8, "application/json")
             };
+
+            HeaderShiftService.ApplyShiftHeaders(request, config);
 
             var (response, telemetry) = await PhaseTimingHttpHandler.SendWithPhaseTimingAsync(request, true, token).ConfigureAwait(false);
             if (telemetryAggregator is not null)

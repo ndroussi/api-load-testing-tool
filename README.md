@@ -44,6 +44,16 @@ dotnet run -c Release -- [OPTIONS]
 | `--include-paths` | | `<PATHS>` | Comma-separated list of route paths/globs to include from the Swagger spec. | `/**` |
 | `--exclude-paths` | | `<PATHS>` | Comma-separated list of route paths/globs to exclude from the Swagger spec. | None |
 | `--output-dir` | `-o` | `<PATH>` | Output directory for the generated artifacts. | `./TestResults` |
+| `--error-sample-rate` | | `<PCT>` | Percentage of 4xx/5xx errors to sample and save to `error-samples.json` (0.01 to 100). | `0.5` |
+
+### WAF / Header Shifting Options (Shared Host Flood Bypass)
+These flags configure dynamic header shifting (`User-Agent`, `X-Forwarded-For`, `X-Real-IP`) to bypass basic WAF and shared-hosting rate limiting (`4xx` flood protections).
+
+| Option | Type | Description | Default |
+| :--- | :--- | :--- | :--- |
+| `--shift-headers` | `<BOOL>` | Master toggle to enable/disable shifting load testing headers. | `true` |
+| `--randomize-user-agent` | `<BOOL>` | Randomize the `User-Agent` header across a pool of desktop/mobile browser profiles for each request. | `true` |
+| `--randomize-x-forwarded-for` | `<BOOL>` | Include randomized `X-Forwarded-For` and `X-Real-IP` headers with unique valid public IPv4 addresses for each request. | `true` |
 
 ### SLA (Service Level Agreement) Validation Overrides
 These flags configure the test to evaluate performance thresholds. If thresholds are breached, a warning is printed.

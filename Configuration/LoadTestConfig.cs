@@ -10,6 +10,10 @@ public sealed class LoadTestConfig
     public List<string> ExcludePaths { get; set; } = new();
     public List<RampStage>? Stages { get; set; }
     public List<SlaRule>? SlaRules { get; set; }
+    public double ErrorSampleRatePercent { get; set; } = 0.5;
+    public bool ShiftHeaders { get; set; } = true;
+    public bool RandomizeUserAgent { get; set; } = true;
+    public bool RandomizeXForwardedFor { get; set; } = true;
 }
 
 public class SlaRule

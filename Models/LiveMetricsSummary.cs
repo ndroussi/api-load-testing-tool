@@ -7,6 +7,7 @@ public sealed class LiveMetricsSummary
     public long TotalErrors4xx { get; init; }
     public long TotalErrors5xx { get; init; }
     public long TotalTimeouts { get; init; }
+    public long TotalErrorSamples { get; init; }
     public double CurrentRps { get; init; }
     public double AvgLatencyMs { get; init; }
     public double P50LatencyMs { get; init; }

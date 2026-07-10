@@ -2,6 +2,7 @@ using System.Text;
 using Microsoft.OpenApi.Models;
 using Microsoft.OpenApi.Readers;
 using Spectre.Console;
+using Accellware.ApiLoadTest.Configuration;
 using Accellware.ApiLoadTest.Engine;
 using Accellware.ApiLoadTest.Models;
 
@@ -13,6 +14,7 @@ public static class SwaggerParserService
         string swaggerUrlOrFilePath,
         List<string> includePaths,
         List<string> excludePaths,
+        LoadTestConfig? config = null,
         CancellationToken ct = default)
     {
         OpenApiDocument? document = null;
@@ -24,7 +26,9 @@ public static class SwaggerParserService
                 swaggerUrlOrFilePath.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             {
                 var client = HttpClientFactory.GetClient();
-                using var response = await client.GetAsync(swaggerUrlOrFilePath, ct).ConfigureAwait(false);
+                using var request = new HttpRequestMessage(HttpMethod.Get, swaggerUrlOrFilePath);
+                HeaderShiftService.ApplyShiftHeaders(request, config);
+                using var response = await client.SendAsync(request, ct).ConfigureAwait(false);
                 response.EnsureSuccessStatusCode();
                 await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
                 var reader = new OpenApiStreamReader();

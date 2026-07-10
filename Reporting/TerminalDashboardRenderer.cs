@@ -65,7 +65,8 @@ public static class TerminalDashboardRenderer
                                        $"2xx: [green]{snapshot.TotalSuccess2xx}[/]\n" +
                                        $"4xx: [yellow]{snapshot.TotalErrors4xx}[/]\n" +
                                        $"5xx: [red]{snapshot.TotalErrors5xx}[/]\n" +
-                                       $"Timeouts: [red]{snapshot.TotalTimeouts}[/]")
+                                       $"Timeouts: [red]{snapshot.TotalTimeouts}[/]\n" +
+                                       $"Samples: [yellow]{snapshot.TotalErrorSamples}[/]")
                         );
 
                         var mainPanel = new Panel(

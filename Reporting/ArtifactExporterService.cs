@@ -16,6 +16,14 @@ public static class ArtifactExporterService
         string summaryJson = JsonSerializer.Serialize(report, jsonOptions);
         await File.WriteAllTextAsync(summaryJsonPath, summaryJson, ct).ConfigureAwait(false);
 
+        // Export error-samples.json
+        if (report.ErrorSamples is not null && report.ErrorSamples.Count > 0)
+        {
+            string errorSamplesPath = Path.Combine(outputDir, "error-samples.json");
+            string errorSamplesJson = JsonSerializer.Serialize(report.ErrorSamples, jsonOptions);
+            await File.WriteAllTextAsync(errorSamplesPath, errorSamplesJson, ct).ConfigureAwait(false);
+        }
+
         // 2. Move raw-metrics.jsonl
         string newRawMetricsPath = Path.Combine(outputDir, "raw-metrics.jsonl");
         if (File.Exists(rawMetricsPath))

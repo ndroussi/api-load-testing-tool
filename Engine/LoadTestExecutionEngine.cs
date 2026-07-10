@@ -53,7 +53,7 @@ public sealed class LoadTestExecutionEngine
             for (int i = 0; i < concurrency; i++)
             {
                 var vu = vus[i];
-                tasks.Add(Task.Run(() => EndpointFuzzingWorker.RunWorkerAsync(vu, config.TargetUrl, endpoints, _telemetryAggregator, duration, testCts.Token)));
+                tasks.Add(Task.Run(() => EndpointFuzzingWorker.RunWorkerAsync(vu, config, endpoints, _telemetryAggregator, duration, testCts.Token)));
             }
         }
 
@@ -102,7 +102,7 @@ public sealed class LoadTestExecutionEngine
             vuIndex++;
 
             // Fire and forget individual request dispatch
-            _ = Task.Run(() => EndpointFuzzingWorker.RunWorkerAsync(vu, config.TargetUrl, endpoints, _telemetryAggregator, TimeSpan.Zero, ct));
+            _ = Task.Run(() => EndpointFuzzingWorker.RunWorkerAsync(vu, config, endpoints, _telemetryAggregator, TimeSpan.Zero, ct));
         }
     }
 
@@ -121,7 +121,7 @@ public sealed class LoadTestExecutionEngine
             while (currentVUs < targetVUs && currentVUs < vus.Count)
             {
                 var vu = vus[currentVUs];
-                activeVuTasks.Add(Task.Run(() => EndpointFuzzingWorker.RunWorkerAsync(vu, config.TargetUrl, endpoints, _telemetryAggregator, TimeSpan.FromSeconds(totalDuration), ct)));
+                activeVuTasks.Add(Task.Run(() => EndpointFuzzingWorker.RunWorkerAsync(vu, config, endpoints, _telemetryAggregator, TimeSpan.FromSeconds(totalDuration), ct)));
                 currentVUs++;
             }
 

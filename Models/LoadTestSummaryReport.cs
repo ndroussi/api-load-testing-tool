@@ -8,6 +8,7 @@ public record LoadTestSummaryReport
     public required List<EndpointBreakdownRecord> Endpoints { get; init; }
     public required SlaEvaluationResult SlaResults { get; init; }
     public required List<TimeSeriesDataPoint> TimeSeries { get; init; }
+    public List<ErrorSampleRecord>? ErrorSamples { get; init; } = new();
 }
 
 public record TestMetadata(

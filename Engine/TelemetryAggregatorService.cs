@@ -1,5 +1,7 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Channels;
 using Accellware.ApiLoadTest.Models;
 
@@ -9,8 +11,14 @@ public sealed class TelemetryAggregatorService
 {
     private readonly Channel<RequestTelemetryRecord> _channel;
     private readonly Queue<RequestTelemetryRecord> _rollingWindow = new();
+    private readonly ConcurrentQueue<ErrorSampleRecord> _errorSamples = new();
     private readonly object _metricsLock = new();
     private readonly long[] _histogramBuckets = new long[2048];
+    private readonly Dictionary<string, EndpointStatsBucket> _endpointBuckets = new();
+    private readonly Dictionary<long, TimeSeriesStatsBucket> _timeSeriesBuckets = new();
+
+    public double ErrorSampleRatePercent { get; set; } = 0.5;
+    private long _totalErrorSamples;
 
     private long _totalRequests;
     private long _total2xx;
@@ -41,6 +49,27 @@ public sealed class TelemetryAggregatorService
     public void Enqueue(RequestTelemetryRecord record)
     {
         _channel.Writer.TryWrite(record);
+    }
+
+    public bool ShouldSampleError()
+    {
+        if (ErrorSampleRatePercent <= 0) return false;
+        if (ErrorSampleRatePercent >= 100.0) return true;
+        return Random.Shared.NextDouble() * 100.0 <= ErrorSampleRatePercent;
+    }
+
+    public void EnqueueErrorSample(ErrorSampleRecord sample)
+    {
+        if (_errorSamples.Count < 50_000)
+        {
+            _errorSamples.Enqueue(sample);
+            Interlocked.Increment(ref _totalErrorSamples);
+        }
+    }
+
+    public List<ErrorSampleRecord> GetErrorSamples()
+    {
+        return _errorSamples.ToList();
     }
 
     public Task StartProcessingAsync(string outputLogFilePath, CancellationToken ct = default)
@@ -91,6 +120,27 @@ public sealed class TelemetryAggregatorService
                     _sumTtfbMs += record.TtfbMs;
                     _sumDownloadMs += record.DownloadMs;
                     if (record.TotalMs > _maxLatencyMs) _maxLatencyMs = record.TotalMs;
+
+                    string epKey = $"{record.HttpMethod} {record.EndpointPath}";
+                    if (!_endpointBuckets.TryGetValue(epKey, out var epBucket))
+                    {
+                        epBucket = new EndpointStatsBucket { Method = record.HttpMethod, Endpoint = record.EndpointPath };
+                        _endpointBuckets[epKey] = epBucket;
+                    }
+                    epBucket.RequestCount++;
+                    if (record.IsSuccess && record.StatusCode is >= 200 and < 300) epBucket.SuccessCount++;
+                    else epBucket.ErrorCount++;
+                    epBucket.SumTtfbMs += record.TtfbMs;
+                    epBucket.LatencyBuckets[GetBucketIndex(record.TotalMs)]++;
+
+                    long sec = record.TimestampEpochMs / 1000;
+                    if (!_timeSeriesBuckets.TryGetValue(sec, out var tsBucket))
+                    {
+                        tsBucket = new TimeSeriesStatsBucket { TimestampSec = sec };
+                        _timeSeriesBuckets[sec] = tsBucket;
+                    }
+                    tsBucket.RequestCount++;
+                    tsBucket.LatencyBuckets[GetBucketIndex(record.TotalMs)]++;
                 }
 
                 writer.WriteStartObject();
@@ -178,6 +228,7 @@ public sealed class TelemetryAggregatorService
                 TotalErrors4xx = _total4xx,
                 TotalErrors5xx = _total5xx,
                 TotalTimeouts = _totalTimeouts,
+                TotalErrorSamples = Interlocked.Read(ref _totalErrorSamples),
                 CurrentRps = Math.Round(currentRps, 2),
                 AvgLatencyMs = Math.Round(avgLat, 2),
                 P50LatencyMs = Math.Round(p50, 2),
@@ -206,6 +257,52 @@ public sealed class TelemetryAggregatorService
             catch (OperationCanceledException)
             {
             }
+        }
+    }
+
+    public List<EndpointBreakdownRecord> GetEndpointBreakdowns()
+    {
+        lock (_metricsLock)
+        {
+            var result = new List<EndpointBreakdownRecord>();
+            foreach (var ep in _endpointBuckets.Values)
+            {
+                double p95 = GetPercentileFromHistogram(ep.LatencyBuckets, ep.RequestCount, 0.95);
+                double avgTtfb = ep.RequestCount > 0 ? ep.SumTtfbMs / ep.RequestCount : 0;
+                result.Add(new EndpointBreakdownRecord(
+                    ep.Method,
+                    ep.Endpoint,
+                    ep.RequestCount,
+                    ep.SuccessCount,
+                    ep.ErrorCount,
+                    Math.Round(p95, 2),
+                    Math.Round(avgTtfb, 2)
+                ));
+            }
+            return result.OrderByDescending(r => r.RequestCount).ToList();
+        }
+    }
+
+    public List<TimeSeriesDataPoint> GetTimeSeries()
+    {
+        lock (_metricsLock)
+        {
+            var result = new List<TimeSeriesDataPoint>();
+            foreach (var ts in _timeSeriesBuckets.Values.OrderBy(b => b.TimestampSec))
+            {
+                double p50 = GetPercentileFromHistogram(ts.LatencyBuckets, ts.RequestCount, 0.50);
+                double p95 = GetPercentileFromHistogram(ts.LatencyBuckets, ts.RequestCount, 0.95);
+                double p99 = GetPercentileFromHistogram(ts.LatencyBuckets, ts.RequestCount, 0.99);
+                result.Add(new TimeSeriesDataPoint(
+                    ts.TimestampSec,
+                    ts.RequestCount,
+                    0,
+                    Math.Round(p50, 2),
+                    Math.Round(p95, 2),
+                    Math.Round(p99, 2)
+                ));
+            }
+            return result;
         }
     }
 
@@ -243,5 +340,23 @@ public sealed class TelemetryAggregatorService
             }
         }
         return 0;
+    }
+
+    private sealed class EndpointStatsBucket
+    {
+        public string Method { get; set; } = string.Empty;
+        public string Endpoint { get; set; } = string.Empty;
+        public long RequestCount;
+        public long SuccessCount;
+        public long ErrorCount;
+        public double SumTtfbMs;
+        public readonly long[] LatencyBuckets = new long[2048];
+    }
+
+    private sealed class TimeSeriesStatsBucket
+    {
+        public long TimestampSec;
+        public long RequestCount;
+        public readonly long[] LatencyBuckets = new long[2048];
     }
 }
