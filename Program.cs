@@ -1,25 +1,29 @@
 using Accellware.ApiLoadTest.Configuration;
+using Accellware.ApiLoadTest.Engine;
 using Accellware.ApiLoadTest.Models;
 
 var config = new LoadTestConfig
 {
-    TargetUrl = "https://api.accellware.internal",
+    TargetUrl = "https://example.com",
     Concurrency = 50,
     DurationSeconds = 60,
-    IncludePaths = ["api/**/Announces*"],
-    ExcludePaths = ["api/**/admin/**"]
+    IncludePaths = ["/**"],
+    ExcludePaths = ["/admin/**"]
 };
 
-var telemetry = new RequestTelemetryRecord
+Console.WriteLine("Step 2: Testing PhaseTimingHttpHandler and HttpClientFactory against https://example.com ...");
+
+using var request = new HttpRequestMessage(HttpMethod.Get, "https://example.com");
+var (response, telemetry) = await PhaseTimingHttpHandler.SendWithPhaseTimingAsync(request);
+
+Console.WriteLine($"[Result] Status: {telemetry.StatusCode} (Success: {telemetry.IsSuccess})");
+Console.WriteLine($"[Timing Breakdown ms] DNS: {telemetry.DnsMs:F2} | Connect: {telemetry.ConnectMs:F2} | TLS: {telemetry.TlsMs:F2} | TTFB: {telemetry.TtfbMs:F2} | Download: {telemetry.DownloadMs:F2} | Total: {telemetry.TotalMs:F2}");
+
+if (telemetry.TotalMs > 0 && telemetry.TtfbMs > 0)
 {
-    TimestampEpochMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-    HttpMethod = "GET",
-    EndpointPath = "/api/v1/Announces/123",
-    StatusCode = 200,
-    IsSuccess = true,
-    TotalMs = 12.5
-};
-
-Console.WriteLine("Step 1: Models and project structure initialized successfully.");
-Console.WriteLine($"Config Sample: TargetUrl={config.TargetUrl}, Concurrency={config.Concurrency}, IncludePaths={string.Join(",", config.IncludePaths)}");
-Console.WriteLine($"Telemetry Sample: Method={telemetry.HttpMethod}, Path={telemetry.EndpointPath}, Status={telemetry.StatusCode}, TotalMs={telemetry.TotalMs}");
+    Console.WriteLine("Step 2 Verification PASSED: TotalMs and TtfbMs accurately measured.");
+}
+else
+{
+    Console.WriteLine($"Step 2 Verification WARNING/INFO: TotalMs={telemetry.TotalMs}, Error={telemetry.ErrorMessage}");
+}

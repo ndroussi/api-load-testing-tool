@@ -1,17 +1,16 @@
-feat(core): [Phase 1 - Step 1] Project Scaffolding, Core Models & Domain Records
+feat(engine): [Phase 2 - Step 2] High-Performance HTTP Client Factory & Granular Phase Timing Pipeline
 
 ## Architectural Scope & Key Deliverables
-- Initialized .NET 8.0 / C# 12 Console Application (`Accellware.ApiLoadTest.csproj`) with `<LangVersion>12.0</LangVersion>` and `<Nullable>enable</Nullable>`.
-- Installed foundational NuGet packages: `Spectre.Console`, `Spectre.Console.Cli`, `Microsoft.OpenApi.Readers`, `Scriban` (v7.2.5 clean audit), and `Microsoft.Extensions.FileSystemGlobbing`.
-- Created allocation-free hot-path domain model `RequestTelemetryRecord` (`public readonly struct`) adhering to `NFR-3` zero-allocation constraints.
-- Created immutable `UserCredentialRecord` struct (`Username`, `Password`, `Role`).
-- Created configuration records `SlaRules` and `LoadTestConfig` supporting wildcard glob patterns for `IncludePaths` and `ExcludePaths` (superior priority).
-- Created verification bootstrap in `Program.cs` and added `.gitignore` to keep binary artifacts out of source control.
+- Implements `HttpClientFactory` (`public static class`) with static `Lazy<HttpClient>` backed by `SocketsHttpHandler` configured per `spec.md Section 4.1` (`PooledConnectionLifetime` 15m, `PooledConnectionIdleTimeout` 2m, `MaxConnectionsPerServer = int.MaxValue`, `EnableMultipleHttp2Connections = true`, `UseCookies = false`).
+- Implements `ConnectCallback` milestone hook inside `SocketsHttpHandler` capturing tick differentials via `Stopwatch.GetTimestamp()` across `Dns.GetHostEntryAsync`, `Socket.ConnectAsync`, and `SslStream.AuthenticateAsClientAsync` for exact sub-microsecond `DnsMs`, `ConnectMs`, and `TlsMs` measurement on new sockets without penalizing pooled socket reuse.
+- Implements `PhaseTimingHttpHandler.SendWithPhaseTimingAsync(...)` tracking start, header receipt (`headersReceivedTimestamp`), and content stream read completion (`downloadEndTimestamp`), computing exact `TtfbMs`, `DownloadMs`, and `TotalMs` (`NFR-3`).
+- Cleanly traps `HttpRequestException`, `SocketException`, `TaskCanceledException`, returning `(Response, Telemetry)` structs without throwing or breaking thread flow.
+- Updated `Program.cs` to run a live diagnostic request confirming accurate `TotalMs` and `TtfbMs` measurement.
 
 ## Build Verification & Manual Testing Guidance
 - Compilation Status: Verified clean build via `dotnet build` (0 Errors, 0 Warnings).
-- Manual Verification Commands: Execute `dotnet run` inside the workspace root to confirm clean domain model instantiation and sample telemetry display.
+- Manual Verification Commands: Execute `dotnet run` to run the test request against `https://example.com` and observe the live exact sub-millisecond phase breakdown.
 
 ## Risk Notes & Handoff
-- The project scaffolding and core data structures are locked. `RequestTelemetryRecord` serves as our allocation-free currency for hot-path request timing.
-- Unlocks Step 2: High-Performance HTTP Client Factory & Granular Phase Timing Pipeline (`SocketsHttpHandler` pooled singleton).
+- HTTP engine is now fully pooled and zero-allocation on the telemetry struct return path.
+- Unlocks Step 3: Thread-Safe Telemetry Aggregation & Streaming Channel (`Channel<RequestTelemetryRecord>`).
