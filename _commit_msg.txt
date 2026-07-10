@@ -1,17 +1,15 @@
-feat(exploring): [Phase 4 - Step 7] Stateful Entity Cache & Fuzzing Generator Service
+feat(engine): [Phase 5 - Step 8] Multi-Threaded Fuzzing Worker Engine
 
 ## Architectural Scope & Key Deliverables
-- Implemented `Exploring/SessionEntityCache.cs` providing bounded, lock-safe ID caching mapping string keys (`userId`, `categoryId`) to dynamic values to support dependent scenarios (`POST` -> `GET {id}`).
-- Implemented `Exploring/FuzzingGeneratorService.cs` (`GeneratePayload`, `GenerateValueForParameter`) to traverse OpenAPI schema properties and parameter definitions and produce pseudo-random or cached data.
-- Built schema mapping logic for strings (`uuid`, `date-time`, `email`), numbers, booleans, and nested arrays/objects.
-- Added `ExtractAndCacheFromResponse` capability to scan `2xx` response payloads and push dynamic IDs into the VU's `SessionEntityCache`.
-- Added `InterpolateUrlPath` function to bind URL template strings (`/api/v1/users/{userId}`) with matching cached IDs before execution.
-- Added `EntityCache` context initialization inside `VirtualUserContext`.
+- Implemented `Engine/EndpointFuzzingWorker.cs` executing the core load generation loop for a specific Virtual User context.
+- Wires path interpolation (`InterpolateUrlPath`), payload generation (`GeneratePayload`), request tracking (`PhaseTimingHttpHandler.SendWithPhaseTimingAsync`), telemetry aggregation (`TelemetryAggregatorService`), and ID extraction (`ExtractAndCacheFromResponse`) into a cohesive, high-throughput loop.
+- Added strict token injection via `Authorization: Bearer` adhering to endpoint security definitions.
+- Updated `Program.cs` to execute a 2-second integration loop against a mock target to verify background telemetry and fuzzing pipeline throughput.
 
 ## Build Verification & Manual Testing Guidance
 - Compilation Status: Verified clean build via `dotnet build` (0 Errors, 0 Warnings).
-- Manual Verification Commands: Execute `dotnet run` to observe that UUID parameter fuzzing resolves cached IDs flawlessly and multi-property JSON schemas are recursively synthesized.
+- Manual Verification Commands: Execute `dotnet run` to launch a 2-second load cycle and observe the `TotalRequests` counter increment successfully.
 
 ## Risk Notes & Handoff
-- Payload generator recursion is unbounded by depth right now; depth bounding should be implemented if APIs expose heavily nested self-referential schemas.
-- Unlocks Step 8: Multi-Threaded Fuzzing Worker Engine (`EndpointFuzzingWorker.cs`).
+- Worker loop currently runs with zero internal delay (max throughput). For Target RPS mode, orchestration logic will dispatch requests.
+- Unlocks Step 9: Terminal Live Dashboard & Interactive UX (`TerminalDashboardRenderer.cs`).
