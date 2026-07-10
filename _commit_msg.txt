@@ -1,16 +1,17 @@
-feat(exploring): [Phase 4 - Step 6] CSV Credential Ingestion & OpenAPI Authentication Handshake
+feat(exploring): [Phase 4 - Step 7] Stateful Entity Cache & Fuzzing Generator Service
 
 ## Architectural Scope & Key Deliverables
-- Implemented `Models/VirtualUserContext.cs` modeling Virtual User state and token caching.
-- Implemented `Exploring/AuthenticationService.cs` handling credential loading (`LoadCredentialsFromCsv`) and `spec.md Section 8.2` compliant round-robin recycling across requested VUs.
-- Built parallel login handshake pipeline (`AuthenticateVirtualUsersAsync` with `MaxDegreeOfParallelism = 10`) dispatching token requests and auto-extracting Bearer tokens via explicit JSONPath or robust token property scans (`token`, `accessToken`, `jwt`).
-- Updated `PhaseTimingHttpHandler.cs` with `bufferResponse` option to allow response body introspection for token extraction without breaking allocation constraints on standard telemetry hot-paths.
-- Updated `Program.cs` to test the full CSV load, round-robin, and mocked endpoint token extraction.
+- Implemented `Exploring/SessionEntityCache.cs` providing bounded, lock-safe ID caching mapping string keys (`userId`, `categoryId`) to dynamic values to support dependent scenarios (`POST` -> `GET {id}`).
+- Implemented `Exploring/FuzzingGeneratorService.cs` (`GeneratePayload`, `GenerateValueForParameter`) to traverse OpenAPI schema properties and parameter definitions and produce pseudo-random or cached data.
+- Built schema mapping logic for strings (`uuid`, `date-time`, `email`), numbers, booleans, and nested arrays/objects.
+- Added `ExtractAndCacheFromResponse` capability to scan `2xx` response payloads and push dynamic IDs into the VU's `SessionEntityCache`.
+- Added `InterpolateUrlPath` function to bind URL template strings (`/api/v1/users/{userId}`) with matching cached IDs before execution.
+- Added `EntityCache` context initialization inside `VirtualUserContext`.
 
 ## Build Verification & Manual Testing Guidance
 - Compilation Status: Verified clean build via `dotnet build` (0 Errors, 0 Warnings).
-- Manual Verification Commands: Execute `dotnet run` to verify that 2 CSV credentials are round-robin assigned across 3 VUs and the token extraction mock succeeds.
+- Manual Verification Commands: Execute `dotnet run` to observe that UUID parameter fuzzing resolves cached IDs flawlessly and multi-property JSON schemas are recursively synthesized.
 
 ## Risk Notes & Handoff
-- HTTP timing intercepts correctly yield response bodies during setup phases while staying lock-free during active load generation.
-- Unlocks Step 7: Stateful Entity Cache (`SessionEntityCache.cs`) & Schema Fuzzing Engine.
+- Payload generator recursion is unbounded by depth right now; depth bounding should be implemented if APIs expose heavily nested self-referential schemas.
+- Unlocks Step 8: Multi-Threaded Fuzzing Worker Engine (`EndpointFuzzingWorker.cs`).
