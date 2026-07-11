@@ -2,6 +2,7 @@ using Spectre.Console;
 using Accellware.ApiLoadTest.Configuration;
 using Accellware.ApiLoadTest.Engine;
 using Accellware.ApiLoadTest.Models;
+using Accellware.ApiLoadTest.Infrastructure;
 
 namespace Accellware.ApiLoadTest.Reporting;
 
@@ -14,32 +15,35 @@ public static class TerminalDashboardRenderer
         CancellationToken ct)
     {
         var targetDuration = TimeSpan.FromSeconds(config.DurationSeconds);
+        TestLogger.IsDashboardActive = true;
 
-        await AnsiConsole.Live(new Text("Initializing Dashboard..."))
-            .AutoClear(false)
-            .Overflow(VerticalOverflow.Ellipsis)
-            .Cropping(VerticalOverflowCropping.Bottom)
-            .StartAsync(async ctx =>
-            {
-                while (!ct.IsCancellationRequested)
+        try
+        {
+            await AnsiConsole.Live(new Text("Initializing Dashboard..."))
+                .AutoClear(false)
+                .Overflow(VerticalOverflow.Ellipsis)
+                .Cropping(VerticalOverflowCropping.Bottom)
+                .StartAsync(async ctx =>
                 {
-                    try
+                    while (!ct.IsCancellationRequested)
                     {
-                        var elapsed = DateTimeOffset.UtcNow - startTime;
-                        if (elapsed > targetDuration) elapsed = targetDuration;
-                        
-                        var snapshot = telemetryAggregator.GetLiveSnapshot();
+                        try
+                        {
+                            var elapsed = DateTimeOffset.UtcNow - startTime;
+                            if (elapsed > targetDuration) elapsed = targetDuration;
+                            
+                            var snapshot = telemetryAggregator.GetLiveSnapshot();
 
-                        var layout = new Grid()
-                            .AddColumn(new GridColumn().PadRight(2))
-                            .AddColumn(new GridColumn().PadRight(2))
-                            .AddColumn(new GridColumn());
+                            var layout = new Grid()
+                                .AddColumn(new GridColumn().PadRight(2))
+                                .AddColumn(new GridColumn().PadRight(2))
+                                .AddColumn(new GridColumn());
 
-                        layout.AddRow(
-                            new Panel(new Markup($"[bold cyan]Target:[/]\n{config.TargetUrl}")).Expand(),
-                            new Panel(new Markup($"[bold cyan]Config:[/]\nVUs: {config.Concurrency}\nDuration: {config.DurationSeconds}s")).Expand(),
-                            new Panel(new Markup($"[bold cyan]Status:[/]\nElapsed: {elapsed:mm\\:ss} / {targetDuration:mm\\:ss}\nRPS: [green]{snapshot.CurrentRps:N2}[/]")).Expand()
-                        );
+                            layout.AddRow(
+                                new Panel(new Markup($"[bold cyan]Target:[/]\n{config.TargetUrl}")).Expand(),
+                                new Panel(new Markup($"[bold cyan]Config:[/]\nVUs: {config.Concurrency}\nDuration: {config.DurationSeconds}s\nLog: [yellow]{TestLogger.GetVerbosityName(TestLogger.VerbosityLevel)}[/]")).Expand(),
+                                new Panel(new Markup($"[bold cyan]Status:[/]\nElapsed: {elapsed:mm\\:ss} / {targetDuration:mm\\:ss}\nRPS: [green]{snapshot.CurrentRps:N2}[/]")).Expand()
+                            );
 
                         var metricsGrid = new Grid()
                             .AddColumn(new GridColumn().PadRight(4))
@@ -93,5 +97,10 @@ public static class TerminalDashboardRenderer
                     }
                 }
             });
+        }
+        finally
+        {
+            TestLogger.IsDashboardActive = false;
+        }
     }
 }

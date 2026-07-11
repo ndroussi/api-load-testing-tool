@@ -106,20 +106,24 @@ public sealed class TelemetryAggregatorService
                         _rollingWindow.Dequeue();
                     }
 
+                    bool is2xx = record.IsSuccess && record.StatusCode is >= 200 and < 300;
                     _totalRequests++;
-                    if (record.IsSuccess && record.StatusCode is >= 200 and < 300) _total2xx++;
+                    if (is2xx) _total2xx++;
                     else if (record.StatusCode is >= 400 and < 500) _total4xx++;
                     else if (record.StatusCode is >= 500 and < 600) _total5xx++;
                     else if (record.StatusCode == 504) _totalTimeouts++;
                     else if (!record.IsSuccess) _total5xx++;
 
-                    _sumLatencyMs += record.TotalMs;
-                    _sumDnsMs += record.DnsMs;
-                    _sumConnectMs += record.ConnectMs;
-                    _sumTlsMs += record.TlsMs;
-                    _sumTtfbMs += record.TtfbMs;
-                    _sumDownloadMs += record.DownloadMs;
-                    if (record.TotalMs > _maxLatencyMs) _maxLatencyMs = record.TotalMs;
+                    if (is2xx)
+                    {
+                        _sumLatencyMs += record.TotalMs;
+                        _sumDnsMs += record.DnsMs;
+                        _sumConnectMs += record.ConnectMs;
+                        _sumTlsMs += record.TlsMs;
+                        _sumTtfbMs += record.TtfbMs;
+                        _sumDownloadMs += record.DownloadMs;
+                        if (record.TotalMs > _maxLatencyMs) _maxLatencyMs = record.TotalMs;
+                    }
 
                     string epKey = $"{record.HttpMethod} {record.EndpointPath}";
                     if (!_endpointBuckets.TryGetValue(epKey, out var epBucket))
@@ -128,10 +132,16 @@ public sealed class TelemetryAggregatorService
                         _endpointBuckets[epKey] = epBucket;
                     }
                     epBucket.RequestCount++;
-                    if (record.IsSuccess && record.StatusCode is >= 200 and < 300) epBucket.SuccessCount++;
-                    else epBucket.ErrorCount++;
-                    epBucket.SumTtfbMs += record.TtfbMs;
-                    epBucket.LatencyBuckets[GetBucketIndex(record.TotalMs)]++;
+                    if (is2xx)
+                    {
+                        epBucket.SuccessCount++;
+                        epBucket.SumTtfbMs += record.TtfbMs;
+                        epBucket.LatencyBuckets[GetBucketIndex(record.TotalMs)]++;
+                    }
+                    else
+                    {
+                        epBucket.ErrorCount++;
+                    }
 
                     long sec = record.TimestampEpochMs / 1000;
                     if (!_timeSeriesBuckets.TryGetValue(sec, out var tsBucket))
@@ -140,7 +150,18 @@ public sealed class TelemetryAggregatorService
                         _timeSeriesBuckets[sec] = tsBucket;
                     }
                     tsBucket.RequestCount++;
-                    tsBucket.LatencyBuckets[GetBucketIndex(record.TotalMs)]++;
+                    if (!tsBucket.StatusCodes.TryGetValue(record.StatusCode, out var scCount)) scCount = 0;
+                    tsBucket.StatusCodes[record.StatusCode] = scCount + 1;
+
+                    if (is2xx)
+                    {
+                        tsBucket.SuccessCount++;
+                        tsBucket.LatencyBuckets[GetBucketIndex(record.TotalMs)]++;
+                    }
+                    else
+                    {
+                        tsBucket.ErrorCount++;
+                    }
                 }
 
                 writer.WriteStartObject();
@@ -148,12 +169,13 @@ public sealed class TelemetryAggregatorService
                 writer.WriteString("m", record.HttpMethod);
                 writer.WriteString("u", record.EndpointPath);
                 writer.WriteNumber("s", record.StatusCode);
-                writer.WriteNumber("tot", Math.Round(record.TotalMs, 2));
-                writer.WriteNumber("dns", Math.Round(record.DnsMs, 2));
-                writer.WriteNumber("conn", Math.Round(record.ConnectMs, 2));
-                writer.WriteNumber("tls", Math.Round(record.TlsMs, 2));
-                writer.WriteNumber("ttfb", Math.Round(record.TtfbMs, 2));
-                writer.WriteNumber("dl", Math.Round(record.DownloadMs, 2));
+                bool record2xx = record.IsSuccess && record.StatusCode is >= 200 and < 300;
+                writer.WriteNumber("tot", Math.Round(record2xx ? record.TotalMs : 0, 2));
+                writer.WriteNumber("dns", Math.Round(record2xx ? record.DnsMs : 0, 2));
+                writer.WriteNumber("conn", Math.Round(record2xx ? record.ConnectMs : 0, 2));
+                writer.WriteNumber("tls", Math.Round(record2xx ? record.TlsMs : 0, 2));
+                writer.WriteNumber("ttfb", Math.Round(record2xx ? record.TtfbMs : 0, 2));
+                writer.WriteNumber("dl", Math.Round(record2xx ? record.DownloadMs : 0, 2));
                 writer.WriteEndObject();
                 await writer.FlushAsync(ct).ConfigureAwait(false);
                 await fileStream.WriteAsync("\n"u8.ToArray(), ct).ConfigureAwait(false);
@@ -200,26 +222,31 @@ public sealed class TelemetryAggregatorService
                 double windowSeconds = Math.Max(1.0, (nowEpoch - oldestEpoch) / 1000.0);
                 currentRps = reqCount / windowSeconds;
 
+                long window2xxCount = 0;
                 Array.Clear(_histogramBuckets, 0, _histogramBuckets.Length);
 
                 foreach (var rec in _rollingWindow)
                 {
-                    int idx = GetBucketIndex(rec.TotalMs);
-                    _histogramBuckets[idx]++;
+                    if (rec.IsSuccess && rec.StatusCode is >= 200 and < 300)
+                    {
+                        int idx = GetBucketIndex(rec.TotalMs);
+                        _histogramBuckets[idx]++;
+                        window2xxCount++;
+                    }
                 }
 
-                p50 = GetPercentileFromHistogram(_histogramBuckets, reqCount, 0.50);
-                p90 = GetPercentileFromHistogram(_histogramBuckets, reqCount, 0.90);
-                p95 = GetPercentileFromHistogram(_histogramBuckets, reqCount, 0.95);
-                p99 = GetPercentileFromHistogram(_histogramBuckets, reqCount, 0.99);
+                p50 = GetPercentileFromHistogram(_histogramBuckets, window2xxCount, 0.50);
+                p90 = GetPercentileFromHistogram(_histogramBuckets, window2xxCount, 0.90);
+                p95 = GetPercentileFromHistogram(_histogramBuckets, window2xxCount, 0.95);
+                p99 = GetPercentileFromHistogram(_histogramBuckets, window2xxCount, 0.99);
             }
 
-            double avgLat = _totalRequests > 0 ? _sumLatencyMs / _totalRequests : 0;
-            double avgDns = _totalRequests > 0 ? _sumDnsMs / _totalRequests : 0;
-            double avgConn = _totalRequests > 0 ? _sumConnectMs / _totalRequests : 0;
-            double avgTls = _totalRequests > 0 ? _sumTlsMs / _totalRequests : 0;
-            double avgTtfb = _totalRequests > 0 ? _sumTtfbMs / _totalRequests : 0;
-            double avgDl = _totalRequests > 0 ? _sumDownloadMs / _totalRequests : 0;
+            double avgLat = _total2xx > 0 ? _sumLatencyMs / _total2xx : 0;
+            double avgDns = _total2xx > 0 ? _sumDnsMs / _total2xx : 0;
+            double avgConn = _total2xx > 0 ? _sumConnectMs / _total2xx : 0;
+            double avgTls = _total2xx > 0 ? _sumTlsMs / _total2xx : 0;
+            double avgTtfb = _total2xx > 0 ? _sumTtfbMs / _total2xx : 0;
+            double avgDl = _total2xx > 0 ? _sumDownloadMs / _total2xx : 0;
 
             return new LiveMetricsSummary
             {
@@ -267,8 +294,8 @@ public sealed class TelemetryAggregatorService
             var result = new List<EndpointBreakdownRecord>();
             foreach (var ep in _endpointBuckets.Values)
             {
-                double p95 = GetPercentileFromHistogram(ep.LatencyBuckets, ep.RequestCount, 0.95);
-                double avgTtfb = ep.RequestCount > 0 ? ep.SumTtfbMs / ep.RequestCount : 0;
+                double p95 = GetPercentileFromHistogram(ep.LatencyBuckets, ep.SuccessCount, 0.95);
+                double avgTtfb = ep.SuccessCount > 0 ? ep.SumTtfbMs / ep.SuccessCount : 0;
                 result.Add(new EndpointBreakdownRecord(
                     ep.Method,
                     ep.Endpoint,
@@ -290,16 +317,19 @@ public sealed class TelemetryAggregatorService
             var result = new List<TimeSeriesDataPoint>();
             foreach (var ts in _timeSeriesBuckets.Values.OrderBy(b => b.TimestampSec))
             {
-                double p50 = GetPercentileFromHistogram(ts.LatencyBuckets, ts.RequestCount, 0.50);
-                double p95 = GetPercentileFromHistogram(ts.LatencyBuckets, ts.RequestCount, 0.95);
-                double p99 = GetPercentileFromHistogram(ts.LatencyBuckets, ts.RequestCount, 0.99);
+                double p50 = GetPercentileFromHistogram(ts.LatencyBuckets, ts.SuccessCount, 0.50);
+                double p95 = GetPercentileFromHistogram(ts.LatencyBuckets, ts.SuccessCount, 0.95);
+                double p99 = GetPercentileFromHistogram(ts.LatencyBuckets, ts.SuccessCount, 0.99);
                 result.Add(new TimeSeriesDataPoint(
                     ts.TimestampSec,
                     ts.RequestCount,
                     0,
                     Math.Round(p50, 2),
                     Math.Round(p95, 2),
-                    Math.Round(p99, 2)
+                    Math.Round(p99, 2),
+                    ts.ErrorCount,
+                    ts.RequestCount,
+                    new Dictionary<int, long>(ts.StatusCodes)
                 ));
             }
             return result;
@@ -357,6 +387,9 @@ public sealed class TelemetryAggregatorService
     {
         public long TimestampSec;
         public long RequestCount;
+        public long SuccessCount;
+        public long ErrorCount;
+        public readonly Dictionary<int, long> StatusCodes = new();
         public readonly long[] LatencyBuckets = new long[2048];
     }
 }

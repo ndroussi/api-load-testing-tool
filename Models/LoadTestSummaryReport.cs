@@ -19,7 +19,10 @@ public record TestMetadata(
     int DurationSeconds,
     int TotalVirtualUsers,
     List<string> IncludedPaths,
-    List<string> ExcludedPaths);
+    List<string> ExcludedPaths,
+    string VerbosityLevel = "Default ((none) | WARNING/ERROR)",
+    string RawLogPath = "raw.log",
+    string AppLogPath = "app.log");
 
 public record OverallMetrics(
     long TotalRequests,
@@ -70,4 +73,7 @@ public record TimeSeriesDataPoint(
     int ActiveVUs,
     double P50Ms,
     double P95Ms,
-    double P99Ms);
+    double P99Ms,
+    long ErrorCount = 0,
+    long RequestCount = 0,
+    Dictionary<int, long>? StatusCodes = null);

@@ -4,6 +4,7 @@ using Spectre.Console;
 using Accellware.ApiLoadTest.Configuration;
 using Accellware.ApiLoadTest.Engine;
 using Accellware.ApiLoadTest.Models;
+using Accellware.ApiLoadTest.Infrastructure;
 
 namespace Accellware.ApiLoadTest.Exploring;
 
@@ -43,14 +44,7 @@ public static class AuthenticationService
 
         if (vus.Count > credentials.Count)
         {
-            try
-            {
-                AnsiConsole.MarkupLine($"[yellow]WARN: {vus.Count} VUs requested but only {credentials.Count} credentials provided. Assigning in round-robin mode.[/]");
-            }
-            catch
-            {
-                Console.WriteLine($"WARN: {vus.Count} VUs requested but only {credentials.Count} credentials provided. Assigning in round-robin mode.");
-            }
+            TestLogger.LogWarning($"{vus.Count} VUs requested but only {credentials.Count} credentials provided. Assigning in round-robin mode.");
         }
 
         for (int i = 0; i < vus.Count; i++)
@@ -134,7 +128,12 @@ public static class AuthenticationService
                     vu.AuthToken = extractedToken.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
                         ? extractedToken
                         : $"Bearer {extractedToken}";
+                    TestLogger.LogDebug($"VU #{vu.VirtualUserId} authenticated successfully as '{cred.Username}'.");
                 }
+            }
+            else
+            {
+                TestLogger.LogWarning($"VU #{vu.VirtualUserId} authentication failed for user '{cred.Username}' (HTTP {telemetry.StatusCode}).");
             }
         }).ConfigureAwait(false);
     }

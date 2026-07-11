@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Microsoft.Extensions.FileSystemGlobbing;
 using Spectre.Console;
 using Accellware.ApiLoadTest.Models;
+using Accellware.ApiLoadTest.Infrastructure;
 
 namespace Accellware.ApiLoadTest.Exploring;
 
@@ -27,18 +28,11 @@ public static class EndpointFilterService
             else
             {
                 excludedCount++;
+                TestLogger.LogDebug($"Endpoint excluded by filter: {endpoint.HttpMethod} {endpoint.Path}");
             }
         }
 
-        try
-        {
-            AnsiConsole.MarkupLine($"[cyan]Discovered {endpoints.Count} total endpoints. Filtered down to {accepted.Count} active endpoints ({excludedCount} excluded by wildcard rules).[/]");
-        }
-        catch
-        {
-            // Fallback for non-ANSI or test environments
-            Console.WriteLine($"Discovered {endpoints.Count} total endpoints. Filtered down to {accepted.Count} active endpoints ({excludedCount} excluded by wildcard rules).");
-        }
+        TestLogger.LogInfo($"Discovered {endpoints.Count} total endpoints. Filtered down to {accepted.Count} active endpoints ({excludedCount} excluded by wildcard rules).");
 
         return accepted;
     }

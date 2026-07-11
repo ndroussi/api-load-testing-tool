@@ -1,6 +1,7 @@
 using System.Threading;
 using Accellware.ApiLoadTest.Configuration;
 using Accellware.ApiLoadTest.Models;
+using Accellware.ApiLoadTest.Infrastructure;
 
 namespace Accellware.ApiLoadTest.Engine;
 
@@ -28,9 +29,11 @@ public sealed class LoadTestExecutionEngine
             if (!testCts.IsCancellationRequested)
             {
                 testCts.Cancel();
-                Console.WriteLine("\n[WARN] Ctrl+C received. Initiating graceful teardown (max 3s drain)...");
+                TestLogger.LogWarning("Ctrl+C received. Initiating graceful teardown (max 3s drain)...");
             }
         };
+
+        TestLogger.LogInfo($"Starting load execution loop: Concurrency={config.Concurrency}, Duration={config.DurationSeconds}s, TargetRps={(config.TargetRps > 0 ? config.TargetRps.ToString() : "None")}");
 
         var tasks = new List<Task>();
 

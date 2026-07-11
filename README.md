@@ -37,7 +37,7 @@ dotnet run -c Release -- [OPTIONS]
 | :--- | :--- | :--- | :--- | :--- |
 | `--url` | `-u` | `<URL>` | **[Required]** The target base URL for the API. | None |
 | `--swagger` | `-s` | `<PATH_OR_URL>`| Path or URL to the Swagger/OpenAPI definition for endpoint discovery. | None |
-| `--credentials` | | `<CSV_PATH>` | Path to a CSV containing credentials (`username,password`) for JWT retrieval. | None |
+| `--credentials` | | `<CSV_PATH>` | Path to a CSV containing credentials (`username,password[,role]`) for authentication or raw token assignment. | None |
 | `--concurrency` | `-c` | `<VUS>` | Number of concurrent Virtual Users executing the test. | `50` |
 | `--duration` | `-d` | `<SECONDS>` | Duration of the load test in seconds. | `60` |
 | `--rps` | | `<TARGET_RPS>` | Target Requests Per Second. Overrides constant VUs mode to dispatch requests evenly. | None |
@@ -45,6 +45,29 @@ dotnet run -c Release -- [OPTIONS]
 | `--exclude-paths` | | `<PATHS>` | Comma-separated list of route paths/globs to exclude from the Swagger spec. | None |
 | `--output-dir` | `-o` | `<PATH>` | Output directory for the generated artifacts. | `./TestResults` |
 | `--error-sample-rate` | | `<PCT>` | Percentage of 4xx/5xx errors to sample and save to `error-samples.json` (0.01 to 100). | `0.5` |
+
+### Expected CSV Format for `--credentials`
+When specifying `--credentials <CSV_PATH>`, the CSV file should contain one credential per line without a header row. Lines starting with `#` are ignored as comments.
+
+**Line Format:**
+```csv
+username,password[,role]
+```
+
+**Example (`credentials.csv`):**
+
+```csv
+# Standard login credentials (will automatically POST to discovered /login or /token endpoints)
+admin@example.com,AdminSecretPass123,Admin
+user1@example.com,UserPassword456,User
+
+# Raw pre-generated Bearer or JWT tokens (bypasses login if no login endpoint exists)
+Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...,dummyPassword,User
+```
+- **Column 1 (`username`)**: Username, email, or a raw token (e.g., `Bearer eyJ...`).
+- **Column 2 (`password`)**: Password to send during authentication payload generation (`{"username":"...", "password":"..."}`).
+- **Column 3 (`role`, optional)**: Role assignment for the Virtual User (defaults to `User` if omitted).
+- Credentials are assigned across Virtual Users (`--concurrency`) using round-robin distribution.
 
 ### WAF / Header Shifting Options (Shared Host Flood Bypass)
 These flags configure dynamic header shifting (`User-Agent`, `X-Forwarded-For`, `X-Real-IP`) to bypass basic WAF and shared-hosting rate limiting (`4xx` flood protections).

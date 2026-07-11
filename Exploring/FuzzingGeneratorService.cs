@@ -28,29 +28,67 @@ public static class FuzzingGeneratorService
             }
         }
 
-        return GenerateValueForSchema(parameter.Schema, name, entityCache);
+        return GenerateValueForSchema(parameter.Schema, name, entityCache, 0, new HashSet<OpenApiSchema>());
     }
 
     public static Dictionary<string, object> GeneratePayload(OpenApiSchema? requestSchema, SessionEntityCache entityCache)
     {
-        var payload = new Dictionary<string, object>();
-        if (requestSchema?.Properties is null) return payload;
+        return GeneratePayloadInternal(requestSchema, entityCache, 0, new HashSet<OpenApiSchema>());
+    }
 
-        foreach (var (propName, propSchema) in requestSchema.Properties)
+    private static Dictionary<string, object> GeneratePayloadInternal(OpenApiSchema? requestSchema, SessionEntityCache entityCache, int depth, HashSet<OpenApiSchema> visited)
+    {
+        var payload = new Dictionary<string, object>();
+        if (requestSchema is null || depth >= 4) return payload;
+
+        if (!visited.Add(requestSchema))
         {
-            var val = GenerateValueForSchema(propSchema, propName, entityCache);
-            if (val is not null)
+            return payload; // Circular schema reference detected
+        }
+
+        try
+        {
+            if (requestSchema.AllOf is not null && requestSchema.AllOf.Count > 0)
             {
-                payload[propName] = val;
+                foreach (var subSchema in requestSchema.AllOf)
+                {
+                    var subPayload = GeneratePayloadInternal(subSchema, entityCache, depth + 1, visited);
+                    foreach (var kvp in subPayload)
+                    {
+                        payload[kvp.Key] = kvp.Value;
+                    }
+                }
             }
+
+            if (requestSchema.Properties is not null)
+            {
+                foreach (var (propName, propSchema) in requestSchema.Properties)
+                {
+                    var val = GenerateValueForSchema(propSchema, propName, entityCache, depth + 1, visited);
+                    if (val is not null)
+                    {
+                        payload[propName] = val;
+                    }
+                }
+            }
+        }
+        finally
+        {
+            visited.Remove(requestSchema);
         }
 
         return payload;
     }
 
-    private static object? GenerateValueForSchema(OpenApiSchema? schema, string propertyName, SessionEntityCache entityCache)
+    private static object? GenerateValueForSchema(OpenApiSchema? schema, string propertyName, SessionEntityCache entityCache, int depth = 0, HashSet<OpenApiSchema>? visited = null)
     {
-        if (schema is null) return null;
+        if (schema is null || depth >= 4) return null;
+        visited ??= new HashSet<OpenApiSchema>();
+
+        if (visited.Contains(schema))
+        {
+            return null; // Circular schema reference detected
+        }
 
         if (propertyName.Equals("culture", StringComparison.OrdinalIgnoreCase) ||
             propertyName.Equals("accept-language", StringComparison.OrdinalIgnoreCase))
@@ -67,6 +105,11 @@ public static class FuzzingGeneratorService
             }
         }
 
+        if (schema.Type == "object" || (schema.Properties is not null && schema.Properties.Count > 0) || (schema.AllOf is not null && schema.AllOf.Count > 0))
+        {
+            return GeneratePayloadInternal(schema, entityCache, depth + 1, visited);
+        }
+
         return schema.Type switch
         {
             "integer" => Rng.Next(1, 1000),
@@ -79,21 +122,23 @@ public static class FuzzingGeneratorService
                 "email" => $"testuser_{Rng.Next(10000)}@example.com",
                 _ => $"test_string_{Rng.Next(1000, 9999)}"
             },
-            "array" => GenerateArrayValue(schema.Items, propertyName, entityCache),
-            "object" => GeneratePayload(schema, entityCache),
+            "array" => GenerateArrayValue(schema.Items, propertyName, entityCache, depth + 1, visited),
             _ => $"test_val_{Rng.Next(100)}"
         };
     }
 
-    private static object? GenerateArrayValue(OpenApiSchema? itemSchema, string propertyName, SessionEntityCache entityCache)
+    private static object? GenerateArrayValue(OpenApiSchema? itemSchema, string propertyName, SessionEntityCache entityCache, int depth = 0, HashSet<OpenApiSchema>? visited = null)
     {
-        if (itemSchema is null) return Array.Empty<object>();
+        if (itemSchema is null || depth >= 4) return Array.Empty<object>();
+        visited ??= new HashSet<OpenApiSchema>();
+
+        if (visited.Contains(itemSchema)) return Array.Empty<object>();
         
         int count = Rng.Next(1, 4);
         var list = new List<object>();
         for (int i = 0; i < count; i++)
         {
-            var val = GenerateValueForSchema(itemSchema, propertyName, entityCache);
+            var val = GenerateValueForSchema(itemSchema, propertyName, entityCache, depth + 1, visited);
             if (val is not null)
             {
                 list.Add(val);

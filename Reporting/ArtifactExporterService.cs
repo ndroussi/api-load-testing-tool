@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Scriban;
 using Accellware.ApiLoadTest.Models;
+using Accellware.ApiLoadTest.Infrastructure;
 
 namespace Accellware.ApiLoadTest.Reporting;
 
@@ -26,19 +27,63 @@ public static class ArtifactExporterService
 
         // 2. Move raw-metrics.jsonl
         string newRawMetricsPath = Path.Combine(outputDir, "raw-metrics.jsonl");
-        if (File.Exists(rawMetricsPath))
+        if (File.Exists(rawMetricsPath) && !string.Equals(Path.GetFullPath(rawMetricsPath), Path.GetFullPath(newRawMetricsPath), StringComparison.OrdinalIgnoreCase))
         {
             if (File.Exists(newRawMetricsPath)) File.Delete(newRawMetricsPath);
             File.Move(rawMetricsPath, newRawMetricsPath);
         }
 
+        // 2.5 Flush and move/copy raw execution log and application diagnostic log
+        await TestLogger.CompleteAndDrainAsync().ConfigureAwait(false);
+        string newRawLogPath = Path.Combine(outputDir, report.Metadata.RawLogPath);
+        if (!string.IsNullOrEmpty(TestLogger.LogFilePath) && File.Exists(TestLogger.LogFilePath))
+        {
+            if (File.Exists(newRawLogPath)) File.Delete(newRawLogPath);
+            try
+            {
+                File.Copy(TestLogger.LogFilePath, newRawLogPath, overwrite: true);
+                string execLogPath = Path.Combine(outputDir, "execution.log");
+                File.Copy(TestLogger.LogFilePath, execLogPath, overwrite: true);
+            }
+            catch (Exception ex)
+            {
+                TestLogger.LogWarning($"Failed to copy raw log file to output directory: {ex.Message}");
+            }
+        }
+
+        string newAppLogPath = Path.Combine(outputDir, report.Metadata.AppLogPath);
+        if (!string.IsNullOrEmpty(TestLogger.AppLogFilePath) && File.Exists(TestLogger.AppLogFilePath))
+        {
+            if (File.Exists(newAppLogPath)) File.Delete(newAppLogPath);
+            try
+            {
+                File.Copy(TestLogger.AppLogFilePath, newAppLogPath, overwrite: true);
+            }
+            catch (Exception ex)
+            {
+                TestLogger.LogWarning($"Failed to copy app log file to output directory: {ex.Message}");
+            }
+        }
+
         // 3. Render DashboardTemplate.html
         string templatePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Reporting", "Templates", "DashboardTemplate.html");
         
-        // If template doesn't exist in bin, fallback to source directory for testing
+        // Fallbacks for test/scratch runners or when running from non-standard directories
         if (!File.Exists(templatePath))
         {
             templatePath = Path.Combine(Directory.GetCurrentDirectory(), "Reporting", "Templates", "DashboardTemplate.html");
+        }
+        if (!File.Exists(templatePath))
+        {
+            var dir = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "Reporting", "Templates", "DashboardTemplate.html")))
+            {
+                dir = dir.Parent;
+            }
+            if (dir != null)
+            {
+                templatePath = Path.Combine(dir.FullName, "Reporting", "Templates", "DashboardTemplate.html");
+            }
         }
 
         if (File.Exists(templatePath))
@@ -48,22 +93,35 @@ public static class ArtifactExporterService
             
             if (template.HasErrors)
             {
-                Console.WriteLine("[ERROR] Scriban template parsing failed:");
+                TestLogger.LogError("[ERROR] Scriban template parsing failed:");
                 foreach (var error in template.Messages)
                 {
-                    Console.WriteLine($" -> {error}");
+                    TestLogger.LogError($" -> {error}");
                 }
             }
             else
             {
-                string renderedHtml = await template.RenderAsync(new { summary = report }).ConfigureAwait(false);
-                string htmlPath = Path.Combine(outputDir, "load-test-report.html");
-                await File.WriteAllTextAsync(htmlPath, renderedHtml, ct).ConfigureAwait(false);
+                try
+                {
+                    // Disable Scriban loop limit (default 1000) and string length limit (default 1MB) so large error-sample or timeseries lists don't truncate rendering
+                    var context = new TemplateContext { LoopLimit = 0, LimitToString = 0 };
+                    var scriptObject = new Scriban.Runtime.ScriptObject();
+                    scriptObject.Add("summary", report);
+                    context.PushGlobal(scriptObject);
+
+                    string renderedHtml = await template.RenderAsync(context).ConfigureAwait(false);
+                    string htmlPath = Path.Combine(outputDir, "load-test-report.html");
+                    await File.WriteAllTextAsync(htmlPath, renderedHtml, ct).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    TestLogger.LogAppException("Failed to render HTML report via Scriban template", ex);
+                }
             }
         }
         else
         {
-            Console.WriteLine($"[WARN] DashboardTemplate.html not found at {templatePath}");
+            TestLogger.LogWarning($"DashboardTemplate.html not found at {templatePath}");
         }
     }
 }

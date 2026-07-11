@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net.Sockets;
 using Accellware.ApiLoadTest.Models;
+using Accellware.ApiLoadTest.Infrastructure;
 
 namespace Accellware.ApiLoadTest.Engine;
 
@@ -30,6 +31,11 @@ public static class PhaseTimingHttpHandler
 
         try
         {
+            if (TestLogger.VerbosityLevel >= 3)
+            {
+                TestLogger.LogTrace($"HTTP Send -> {request.Method} {request.RequestUri}");
+            }
+
             var client = HttpClientFactory.GetClient();
             var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
             long headersReceivedTimestamp = Stopwatch.GetTimestamp();
@@ -68,6 +74,15 @@ public static class PhaseTimingHttpHandler
                 TotalMs = totalMs
             };
 
+            if (TestLogger.VerbosityLevel >= 3)
+            {
+                TestLogger.LogTrace($"HTTP Resp <- {(int)response.StatusCode} {request.RequestUri} ({totalMs:F2}ms | DNS: {milestones.DnsMs:F2}ms, Conn: {milestones.ConnectMs:F2}ms, TLS: {milestones.TlsMs:F2}ms, TTFB: {ttfbMs:F2}ms)");
+            }
+            else if (!response.IsSuccessStatusCode && TestLogger.VerbosityLevel >= 2)
+            {
+                TestLogger.LogDebug($"HTTP Error <- {(int)response.StatusCode} {request.Method} {request.RequestUri} ({totalMs:F2}ms)");
+            }
+
             return (response, telemetry);
         }
         catch (Exception ex) when (ex is HttpRequestException or SocketException or TaskCanceledException or TimeoutException)
@@ -90,6 +105,11 @@ public static class PhaseTimingHttpHandler
                 DownloadMs = 0,
                 TotalMs = totalMs
             };
+
+            if (TestLogger.VerbosityLevel >= 2)
+            {
+                TestLogger.LogDebug($"HTTP Exception on {request.Method} {request.RequestUri}: {ex.Message}");
+            }
 
             return (null, telemetry);
         }

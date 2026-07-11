@@ -5,6 +5,7 @@ using Spectre.Console;
 using Accellware.ApiLoadTest.Configuration;
 using Accellware.ApiLoadTest.Engine;
 using Accellware.ApiLoadTest.Models;
+using Accellware.ApiLoadTest.Infrastructure;
 
 namespace Accellware.ApiLoadTest.Exploring;
 
@@ -19,6 +20,8 @@ public static class SwaggerParserService
     {
         OpenApiDocument? document = null;
         OpenApiDiagnostic? diagnostic = null;
+
+        TestLogger.LogInfo($"Parsing OpenAPI definition: {swaggerUrlOrFilePath}");
 
         try
         {
@@ -108,18 +111,12 @@ public static class SwaggerParserService
             }
         }
 
+        TestLogger.LogDebug($"Parsed {rawList.Count} raw operations from OpenAPI schema. Global Auth Required={globalRequiresAuth}");
         return EndpointFilterService.FilterEndpoints(rawList, includePaths, excludePaths);
     }
 
     private static void LogFatalDiagnostic(string message)
     {
-        try
-        {
-            AnsiConsole.MarkupLine($"[bold red]FATAL: {message}[/]");
-        }
-        catch
-        {
-            Console.WriteLine($"FATAL: {message}");
-        }
+        TestLogger.LogError($"FATAL: {message}");
     }
 }

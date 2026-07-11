@@ -18,7 +18,28 @@ var app = new CommandApp<RunLoadTestCommand>(registrar);
 app.Configure(config =>
 {
     config.SetApplicationName("accellware-loadtest");
-    config.AddExample(new[] { "-u", "https://api.accellware.internal", "-s", "./swagger.json", "--include-paths", "api/**/Announces*", "--exclude-paths", "api/**/admin/**", "-c", "100", "-d", "120" });
+    config.AddExample(new[] { "-u", "https://api.accellware.internal", "-s", "./swagger.json", "-v", "--include-paths", "api/**/Announces*", "--exclude-paths", "api/**/admin/**", "-c", "100", "-d", "120" });
+    config.AddExample(new[] { "-u", "https://api.accellware.internal", "-s", "./swagger.json", "-vvv", "-c", "50", "-d", "60" });
 });
 
-return await app.RunAsync(args);
+var normalizedArgs = new List<string>();
+for (int i = 0; i < args.Length; i++)
+{
+    var arg = args[i];
+    if (arg == "-vvv" || arg == "--vvv")
+    {
+        normalizedArgs.Add("--verbosity");
+        normalizedArgs.Add("TRACE");
+    }
+    else if (arg == "-vv" || arg == "--vv")
+    {
+        normalizedArgs.Add("--verbosity");
+        normalizedArgs.Add("DEBUG");
+    }
+    else
+    {
+        normalizedArgs.Add(arg);
+    }
+}
+
+return await app.RunAsync(normalizedArgs.ToArray());

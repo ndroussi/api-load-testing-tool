@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -10,6 +11,7 @@
             --bg-color: #0f172a;
             --text-color: #f8fafc;
             --card-bg: rgba(255, 255, 255, 0.05);
+            --card-overlay-bg: rgba(255, 255, 255, 0.9);
             --card-border: rgba(255, 255, 255, 0.1);
             --indigo: #6366f1;
             --emerald: #10b981;
@@ -21,6 +23,7 @@
             --bg-color: #f1f5f9;
             --text-color: #0f172a;
             --card-bg: rgba(255, 255, 255, 0.8);
+            --card-overlay-bg: rgba(255, 255, 255, 0.9);
             --card-border: rgba(0, 0, 0, 0.1);
         }
 
@@ -35,6 +38,16 @@
 
         .glass-card {
             background: var(--card-bg);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-bottom: 1.5rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        .glass-card--dropdown {
+            background: var(--card-overlay-bg);
             backdrop-filter: blur(12px);
             border: 1px solid var(--card-border);
             border-radius: 12px;
@@ -60,13 +73,13 @@
         .kpi-card {
             text-align: center;
         }
-        
+
         .kpi-card h3 {
             margin: 0 0 0.5rem 0;
             font-size: 0.875rem;
             color: #94a3b8;
         }
-        
+
         body.light-mode .kpi-card h3 {
             color: #475569;
         }
@@ -87,7 +100,8 @@
             border-collapse: collapse;
         }
 
-        th, td {
+        th,
+        td {
             text-align: left;
             padding: 0.75rem;
             border-bottom: 1px solid var(--card-border);
@@ -111,7 +125,7 @@
             cursor: pointer;
             font-weight: 500;
         }
-        
+
         .status-badge {
             display: inline-block;
             padding: 0.25rem 0.5rem;
@@ -119,8 +133,16 @@
             font-size: 0.875rem;
             font-weight: bold;
         }
-        .status-pass { background: rgba(16, 185, 129, 0.2); color: var(--emerald); }
-        .status-fail { background: rgba(244, 63, 94, 0.2); color: var(--rose); }
+
+        .status-pass {
+            background: rgba(16, 185, 129, 0.2);
+            color: var(--emerald);
+        }
+
+        .status-fail {
+            background: rgba(244, 63, 94, 0.2);
+            color: var(--rose);
+        }
 
         .btn-filter {
             background: rgba(255, 255, 255, 0.1);
@@ -133,11 +155,14 @@
             font-weight: 500;
             transition: all 0.2s ease;
         }
-        .btn-filter:hover {
+
+        .btn-filter:hover,
+        .btn-filter.active {
             background: var(--indigo);
             color: white;
             border-color: var(--indigo);
         }
+
         .url-checkbox-item {
             display: flex;
             align-items: center;
@@ -150,20 +175,24 @@
             transition: all 0.2s ease;
             user-select: none;
         }
+
         .url-checkbox-item:hover {
             background: rgba(255, 255, 255, 0.08);
             border-color: var(--indigo);
         }
+
         .url-checkbox-item.checked {
             background: rgba(99, 102, 241, 0.15);
             border-color: var(--indigo);
         }
+
         .url-checkbox-item input[type="checkbox"] {
             cursor: pointer;
             width: 1.1rem;
             height: 1.1rem;
             accent-color: var(--indigo);
         }
+
         .url-checkbox-label {
             overflow: hidden;
             text-overflow: ellipsis;
@@ -172,6 +201,7 @@
             font-weight: 500;
             flex: 1;
         }
+
         .url-checkbox-badge {
             font-size: 0.75rem;
             padding: 0.15rem 0.4rem;
@@ -179,6 +209,7 @@
             background: rgba(0, 0, 0, 0.3);
             color: #94a3b8;
         }
+
         .method-tag {
             font-size: 0.75rem;
             font-weight: bold;
@@ -189,22 +220,61 @@
         }
     </style>
 </head>
+
 <body>
 
     <div class="header">
         <div>
             <h1 style="margin: 0; color: var(--indigo);">Accellware Load Test Report</h1>
-            <p style="margin: 0.5rem 0 0 0; color: #94a3b8;">{{ summary.metadata.target_url }} | {{ summary.metadata.timestamp_iso }}</p>
+            <p style="margin: 0.5rem 0 0 0; color: #94a3b8;">{{ summary.metadata.target_url }} | {{
+                summary.metadata.timestamp_iso }}</p>
         </div>
         <button onclick="document.body.classList.toggle('light-mode')">Toggle Theme</button>
     </div>
 
+    <div class="glass-card"
+        style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; border-left: 4px solid var(--indigo); margin-bottom: 2rem;">
+        <div style="display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap;">
+            <span
+                style="font-weight: 600; color: var(--indigo); display: flex; align-items: center; gap: 0.4rem; font-size: 0.95rem;">
+                📁 Report Artifacts & Logs:
+            </span>
+            <a href="{{ summary.metadata.raw_log_path ?? 'raw.log' }}" target="_blank"
+                style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.5rem 0.95rem; background: rgba(99, 102, 241, 0.2); border: 1px solid rgba(99, 102, 241, 0.4); border-radius: 8px; color: var(--text-color); text-decoration: none; font-size: 0.875rem; font-weight: 600; transition: all 0.2s ease;">
+                📄 Raw Execution Log ({{ summary.metadata.raw_log_path ?? 'raw.log' }})
+            </a>
+            <a href="raw-metrics.jsonl" target="_blank"
+                style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.5rem 0.95rem; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--card-border); border-radius: 8px; color: var(--text-color); text-decoration: none; font-size: 0.875rem; font-weight: 500; transition: all 0.2s ease;">
+                📊 Raw Telemetry Metrics (raw-metrics.jsonl)
+            </a>
+            <a href="summary.json" target="_blank"
+                style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.5rem 0.95rem; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--card-border); border-radius: 8px; color: var(--text-color); text-decoration: none; font-size: 0.875rem; font-weight: 500; transition: all 0.2s ease;">
+                📑 JSON Summary (summary.json)
+            </a>
+            {{ if summary.error_samples && summary.error_samples.size > 0 }}
+            <a href="error-samples.json" target="_blank"
+                style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.5rem 0.95rem; background: rgba(244, 63, 94, 0.2); border: 1px solid rgba(244, 63, 94, 0.4); border-radius: 8px; color: var(--rose); text-decoration: none; font-size: 0.875rem; font-weight: 600; transition: all 0.2s ease;">
+                ⚠️ Error Samples ({{ summary.error_samples.size }})
+            </a>
+            {{ end }}
+        </div>
+        <div
+            style="font-size: 0.875rem; color: #94a3b8; background: rgba(0, 0, 0, 0.25); padding: 0.45rem 0.85rem; border-radius: 6px; border: 1px solid var(--card-border);">
+            Log Verbosity: <strong style="color: var(--text-color);">{{ summary.metadata.verbosity_level ?? 'Default
+                (WARNING/ERROR)' }}</strong>
+        </div>
+    </div>
+
     {{ if summary.sla_results.evaluations.size > 0 }}
     <div class="glass-card">
-        <h2>SLA Evaluation: <span class="status-badge {{ if summary.sla_results.all_passed }}status-pass{{ else }}status-fail{{ end }}">{{ if summary.sla_results.all_passed }}PASSED{{ else }}FAILED{{ end }}</span></h2>
+        <h2>SLA Evaluation: <span
+                class="status-badge {{ if summary.sla_results.all_passed }}status-pass{{ else }}status-fail{{ end }}">{{
+                if summary.sla_results.all_passed }}PASSED{{ else }}FAILED{{ end }}</span></h2>
         <ul>
             {{ for eval in summary.sla_results.evaluations }}
-                <li>{{ eval.rule_name }}: Actual = {{ eval.actual_value }} -> {{ if eval.passed }}<span style="color: var(--emerald)">Pass</span>{{ else }}<span style="color: var(--rose)">Fail</span>{{ end }}</li>
+            <li>{{ eval.rule_name }}: Actual = {{ eval.actual_value }} -> {{ if eval.passed }}<span
+                    style="color: var(--emerald)">Pass</span>{{ else }}<span style="color: var(--rose)">Fail</span>{{
+                end }}</li>
             {{ end }}
         </ul>
     </div>
@@ -221,7 +291,9 @@
         </div>
         <div class="glass-card kpi-card">
             <h3>Error Rate</h3>
-            <div class="value" style="color: {{ if summary.summary.error_rate_percent > 1 }}var(--rose){{ else if summary.summary.error_rate_percent > 0 }}var(--amber){{ else }}var(--emerald){{ end }}">{{ summary.summary.error_rate_percent | math.round 2 }}%</div>
+            <div class="value"
+                style="color: {{ if summary.summary.error_rate_percent > 1 }}var(--rose){{ else if summary.summary.error_rate_percent > 0 }}var(--amber){{ else }}var(--emerald){{ end }}">
+                {{ summary.summary.error_rate_percent | math.round 2 }}%</div>
         </div>
         <div class="glass-card kpi-card">
             <h3>p95 Latency</h3>
@@ -230,13 +302,17 @@
     </div>
 
     <div class="glass-card" id="urlFilterCard">
-        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-bottom: 1rem;">
+        <div
+            style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-bottom: 1rem;">
             <div>
                 <h2 style="margin: 0; display: flex; align-items: center; gap: 0.5rem; color: var(--indigo);">
                     <span>Tested URLs / Endpoints Filter</span>
-                    <span class="status-badge" style="background: rgba(99, 102, 241, 0.2); color: var(--indigo); font-size: 0.8rem;" id="filterStatusBadge">All Selected</span>
+                    <span class="status-badge"
+                        style="background: rgba(99, 102, 241, 0.2); color: var(--indigo); font-size: 0.8rem;"
+                        id="filterStatusBadge">All Selected</span>
                 </h2>
-                <p style="margin: 0.25rem 0 0 0; font-size: 0.875rem; color: #94a3b8;">Multiselect the tested URLs below to dynamically filter tables across the report.</p>
+                <p style="margin: 0.25rem 0 0 0; font-size: 0.875rem; color: #94a3b8;">Multiselect the tested URLs below
+                    to dynamically filter tables across the report.</p>
             </div>
             <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
                 <button type="button" class="btn-filter" onclick="selectAllUrls()">Select All</button>
@@ -244,26 +320,87 @@
                 <button type="button" class="btn-filter" onclick="invertUrlSelection()">Invert</button>
             </div>
         </div>
-        
+
         <div style="margin-bottom: 1rem;">
-            <input type="text" id="urlSearchInput" placeholder="Filter URL options by method or path..." oninput="filterUrlCheckboxes()" 
-                   style="width: 100%; box-sizing: border-box; padding: 0.65rem 1rem; border-radius: 8px; border: 1px solid var(--card-border); background: rgba(0,0,0,0.2); color: inherit; font-size: 0.95rem;">
+            <input type="text" id="urlSearchInput" placeholder="Filter URL options by method or path..."
+                oninput="filterUrlCheckboxes()"
+                style="width: 100%; box-sizing: border-box; padding: 0.65rem 1rem; border-radius: 8px; border: 1px solid var(--card-border); background: rgba(0,0,0,0.2); color: inherit; font-size: 0.95rem;">
         </div>
 
-        <div id="urlCheckboxContainer" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0.75rem; max-height: 220px; overflow-y: auto; padding-right: 0.5rem;">
+        <div id="urlCheckboxContainer"
+            style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0.75rem; max-height: 220px; overflow-y: auto; padding-right: 0.5rem;">
             <!-- Checkboxes generated by JavaScript -->
         </div>
     </div>
 
-    <div class="glass-card">
-        <h2>Latency Percentiles Over Time</h2>
-        <div class="chart-container">
-            <canvas id="latencyChart"></canvas>
+    <div
+        style="display: grid; grid-template-columns: repeat(auto-fit, minmax(450px, 1fr)); gap: 1.5rem; margin-bottom: 1.5rem;">
+        <div class="glass-card" style="margin-bottom: 0;">
+            <h2 style="margin-top: 0; margin-bottom: 1rem;">Latency Percentiles Over Time</h2>
+            <div class="chart-container">
+                <canvas id="latencyChart"></canvas>
+            </div>
+        </div>
+        <div class="glass-card" style="margin-bottom: 0;">
+            <div
+                style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-bottom: 1rem;">
+                <div>
+                    <h2 style="margin: 0; display: flex; align-items: center; gap: 0.5rem;">
+                        <span>Failure Rate Over Time</span>
+                        <span class="status-badge"
+                            style="background: rgba(244, 63, 94, 0.2); color: var(--rose); font-size: 0.8rem;"
+                            id="errorCodeStatusBadge">All Error Codes</span>
+                    </h2>
+                </div>
+                <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
+                    <!-- Error Code Multiselect Dropdown -->
+                    <div style="position: relative; display: inline-block;" id="errorCodeDropdownContainer">
+                        <button type="button" class="btn-filter" id="errorCodeDropdownBtn"
+                            onclick="toggleErrorCodeDropdown(event)"
+                            style="display: flex; align-items: center; gap: 0.4rem; border: 1px solid rgba(244,63,94,0.4); background: rgba(244,63,94,0.1); color: var(--rose);">
+                            <span>⚠️ Error Codes (<span id="selectedErrorCodeCount">All</span>)</span>
+                            <span style="font-size: 0.75rem;">▼</span>
+                        </button>
+                        <div id="errorCodeDropdownMenu" class="glass-card--dropdown"
+                            style="display: none; position: absolute; right: 0; top: calc(100% + 6px); z-index: 1000; min-width: 240px; padding: 0.75rem; box-shadow: 0 15px 35px rgba(0,0,0,0.6); border: 1px solid var(--card-border); max-height: 280px; overflow-y: auto;">
+                            <div
+                                style="display: flex; justify-content: space-between; margin-bottom: 0.6rem; border-bottom: 1px solid var(--card-border); padding-bottom: 0.5rem; font-size: 0.8rem; font-weight: 600;">
+                                <a href="javascript:void(0)" onclick="selectAllErrorCodes()"
+                                    style="color: var(--indigo); text-decoration: none;">Select All</a>
+                                <a href="javascript:void(0)" onclick="deselectAllErrorCodes()"
+                                    style="color: var(--rose); text-decoration: none;">Deselect All</a>
+                            </div>
+                            <div id="errorCodeCheckboxesList"
+                                style="display: flex; flex-direction: column; gap: 0.5rem; font-size: 0.875rem;">
+                                <!-- Checkboxes generated by JS -->
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Grouping Buttons -->
+                    <div
+                        style="display: flex; gap: 0.4rem; align-items: center; background: rgba(0,0,0,0.25); padding: 0.25rem; border-radius: 8px; border: 1px solid var(--card-border);">
+                        <span
+                            style="font-size: 0.8rem; color: #94a3b8; margin-left: 0.4rem; margin-right: 0.2rem;">Group:</span>
+                        <button type="button" class="btn-filter active" id="btnGroupSec"
+                            onclick="setFailureRateGrouping('seconds')"
+                            style="padding: 0.35rem 0.65rem;">Seconds</button>
+                        <button type="button" class="btn-filter" id="btnGroupMin"
+                            onclick="setFailureRateGrouping('minutes')"
+                            style="padding: 0.35rem 0.65rem;">Minutes</button>
+                    </div>
+                </div>
+            </div>
+            <div class="chart-container">
+                <canvas id="failureRateChart"></canvas>
+            </div>
         </div>
     </div>
 
     <div class="glass-card">
-        <h2>Endpoint Breakdown <span class="status-badge" id="endpointCountBadge" style="font-size: 0.8rem; margin-left: 0.5rem; background: rgba(255,255,255,0.1); color: inherit;">Showing {{ summary.endpoints.size }}</span></h2>
+        <h2>Endpoint Breakdown <span class="status-badge" id="endpointCountBadge"
+                style="font-size: 0.8rem; margin-left: 0.5rem; background: rgba(255,255,255,0.1); color: inherit;">Showing
+                {{ summary.endpoints.size }}</span></h2>
         <table>
             <thead>
                 <tr>
@@ -281,7 +418,8 @@
                     <td><strong>{{ ep.method }}</strong></td>
                     <td>{{ ep.endpoint }}</td>
                     <td>{{ ep.request_count }}</td>
-                    <td>{{ if ep.request_count > 0 }}{{ (ep.success_count * 100.0 / ep.request_count) | math.round 1 }}%{{ else }}0%{{ end }}</td>
+                    <td>{{ if ep.request_count > 0 }}{{ (ep.success_count * 100.0 / ep.request_count) | math.round 1
+                        }}%{{ else }}0%{{ end }}</td>
                     <td>{{ ep.error_count }}</td>
                     <td>{{ ep.p95_latency_ms | math.round 1 }}</td>
                 </tr>
@@ -292,7 +430,9 @@
 
     {{ if summary.error_samples && summary.error_samples.size > 0 }}
     <div class="glass-card">
-        <h2>Captured 4xx/5xx Error Samples <span class="status-badge" id="errorCountBadge" style="font-size: 0.8rem; margin-left: 0.5rem; background: rgba(255,255,255,0.1); color: inherit;">Showing {{ summary.error_samples.size }}</span></h2>
+        <h2>Captured 4xx/5xx Error Samples <span class="status-badge" id="errorCountBadge"
+                style="font-size: 0.8rem; margin-left: 0.5rem; background: rgba(255,255,255,0.1); color: inherit;">Showing
+                {{ summary.error_samples.size }}</span></h2>
         <div style="overflow-x: auto;">
             <table>
                 <thead>
@@ -313,7 +453,9 @@
                         <td>{{ err.request_url }}</td>
                         <td><span style="color: var(--rose); font-weight: bold;">{{ err.status_code }}</span></td>
                         <td>{{ err.error_message }}</td>
-                        <td><code style="background: rgba(0,0,0,0.3); padding: 0.2rem 0.4rem; border-radius: 4px; font-size: 0.8rem;">{{ if err.response_body != null }}{{ err.response_body }}{{ else if err.request_body != null }}{{ err.request_body }}{{ else }}N/A{{ end }}</code></td>
+                        <td><code
+                                style="background: rgba(0,0,0,0.3); padding: 0.2rem 0.4rem; border-radius: 4px; font-size: 0.8rem;">{{ if err.response_body != null }}{{ err.response_body }}{{ else if err.request_body != null }}{{ err.request_body }}{{ else }}N/A{{ end }}</code>
+                        </td>
                     </tr>
                     {{ end }}
                 </tbody>
@@ -324,7 +466,7 @@
 
     <script>
         const timeData = {{ summary.time_series | object.to_json }};
-        
+
         const startTime = timeData.length > 0 ? (timeData[0].timestamp_sec ?? timeData[0].TimestampSec ?? 0) : 0;
         const labels = timeData.map((d, idx) => {
             const sec = (d.timestamp_sec ?? d.TimestampSec);
@@ -350,7 +492,26 @@
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
-                plugins: { legend: { labels: { color: '#94a3b8' } } },
+                plugins: {
+                    legend: { labels: { color: '#94a3b8' } },
+                    tooltip: {
+                        callbacks: {
+                            title: function (context) {
+                                return 't: ' + (context[0].label || '');
+                            },
+                            label: function (context) {
+                                let label = context.dataset.label || '';
+                                if (label) {
+                                    label += ': ';
+                                }
+                                if (context.parsed.y !== null && context.parsed.y !== undefined) {
+                                    label += context.parsed.y + ' ms';
+                                }
+                                return label;
+                            }
+                        }
+                    }
+                },
                 scales: {
                     x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } },
                     y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } }
@@ -358,9 +519,319 @@
             }
         });
 
-        // Multiselect URL Filtering Logic
         const endpointsData = {{ summary.endpoints | object.to_json }};
         const errorsData = {{ if summary.error_samples }}{{ summary.error_samples | object.to_json }}{{ else }}[]{{ end }};
+
+        // Failure Rate Over Time Multiselect Error Codes Logic
+        const allErrorCodesSet = new Set([401, 415, 429, 500]);
+        if (timeData && timeData.length > 0) {
+            timeData.forEach(d => {
+                const scObj = d.status_codes ?? d.StatusCodes;
+                if (scObj) {
+                    Object.keys(scObj).forEach(codeStr => {
+                        const code = Number(codeStr);
+                        if (code >= 400 || code === 0) allErrorCodesSet.add(code);
+                    });
+                }
+            });
+        }
+        errorsData.forEach(err => {
+            const code = Number(err.status_code ?? err.StatusCode ?? 500);
+            if (code >= 400 || code === 0) allErrorCodesSet.add(code);
+        });
+
+        const sortedErrorCodes = Array.from(allErrorCodesSet).sort((a, b) => a - b);
+        const selectedErrorCodes = new Set();
+        sortedErrorCodes.forEach(code => {
+            // By default all error codes are selected except 429, 415 and 401
+            if (code !== 429 && code !== 415 && code !== 401) {
+                selectedErrorCodes.add(code);
+            }
+        });
+
+        const errorsPerSecondByCodeMap = new Map();
+        errorsData.forEach(err => {
+            const epochMs = err.timestamp_epoch_ms ?? err.TimestampEpochMs;
+            if (epochMs) {
+                const sec = Math.floor(epochMs / 1000);
+                const code = Number(err.status_code ?? err.StatusCode ?? 500);
+                if (!errorsPerSecondByCodeMap.has(sec)) errorsPerSecondByCodeMap.set(sec, new Map());
+                const secMap = errorsPerSecondByCodeMap.get(sec);
+                secMap.set(code, (secMap.get(code) || 0) + 1);
+            }
+        });
+
+        function initErrorCodesDropdown() {
+            const container = document.getElementById('errorCodeCheckboxesList');
+            if (!container) return;
+            container.innerHTML = '';
+            sortedErrorCodes.forEach(code => {
+                const label = document.createElement('label');
+                label.style.display = 'flex';
+                label.style.alignItems = 'center';
+                label.style.gap = '0.5rem';
+                label.style.cursor = 'pointer';
+
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.value = code;
+                cb.checked = selectedErrorCodes.has(code);
+                cb.onchange = () => onErrorCodeCheckboxChange(cb);
+
+                const span = document.createElement('span');
+                span.style.fontWeight = '600';
+                span.style.color = code === 401 || code === 415 || code === 429 ? '#f59e0b' : '#f43f5e';
+                span.textContent = `HTTP ${code}`;
+
+                label.appendChild(cb);
+                label.appendChild(span);
+                container.appendChild(label);
+            });
+            updateErrorCodeBadge();
+        }
+
+        function toggleErrorCodeDropdown(event) {
+            if (event) event.stopPropagation();
+            const menu = document.getElementById('errorCodeDropdownMenu');
+            if (menu) {
+                menu.style.display = menu.style.display === 'none' || !menu.style.display ? 'block' : 'none';
+            }
+        }
+
+        function onErrorCodeCheckboxChange(cb) {
+            const code = Number(cb.value);
+            if (cb.checked) {
+                selectedErrorCodes.add(code);
+            } else {
+                selectedErrorCodes.delete(code);
+            }
+            updateErrorCodeBadge();
+            renderFailureRateChart();
+        }
+
+        function selectAllErrorCodes() {
+            sortedErrorCodes.forEach(code => selectedErrorCodes.add(code));
+            document.querySelectorAll('#errorCodeCheckboxesList input[type="checkbox"]').forEach(cb => cb.checked = true);
+            updateErrorCodeBadge();
+            renderFailureRateChart();
+        }
+
+        function deselectAllErrorCodes() {
+            selectedErrorCodes.clear();
+            document.querySelectorAll('#errorCodeCheckboxesList input[type="checkbox"]').forEach(cb => cb.checked = false);
+            updateErrorCodeBadge();
+            renderFailureRateChart();
+        }
+
+        function updateErrorCodeBadge() {
+            const badge = document.getElementById('errorCodeStatusBadge');
+            const countSpan = document.getElementById('selectedErrorCodeCount');
+            const total = sortedErrorCodes.length;
+            const selected = selectedErrorCodes.size;
+
+            if (countSpan) {
+                countSpan.textContent = selected === total ? 'All' : `${selected}/${total}`;
+            }
+            if (badge) {
+                if (selected === total) {
+                    badge.textContent = 'All Error Codes';
+                    badge.style.background = 'rgba(244, 63, 94, 0.2)';
+                    badge.style.color = 'var(--rose)';
+                } else if (selected === 0) {
+                    badge.textContent = 'No Error Codes Selected';
+                    badge.style.background = 'rgba(148, 163, 184, 0.2)';
+                    badge.style.color = '#94a3b8';
+                } else {
+                    badge.textContent = `${selected} of ${total} Selected`;
+                    badge.style.background = 'rgba(245, 158, 11, 0.2)';
+                    badge.style.color = 'var(--amber)';
+                }
+            }
+        }
+
+        document.addEventListener('click', function (e) {
+            const container = document.getElementById('errorCodeDropdownContainer');
+            const menu = document.getElementById('errorCodeDropdownMenu');
+            if (container && menu && !container.contains(e.target)) {
+                menu.style.display = 'none';
+            }
+        });
+
+        function getSecondLevelFailureData() {
+            if (!timeData || timeData.length === 0) return [];
+            const startTimeSec = timeData[0].timestamp_sec ?? timeData[0].TimestampSec ?? 0;
+
+            return timeData.map((d, idx) => {
+                const sec = d.timestamp_sec ?? d.TimestampSec ?? (startTimeSec + idx);
+                const reqCount = d.request_count ?? d.RequestCount ?? d.rps ?? d.Rps ?? 0;
+
+                let errCount = 0;
+                const statusCodesObj = d.status_codes ?? d.StatusCodes;
+                if (statusCodesObj && Object.keys(statusCodesObj).length > 0) {
+                    for (const [codeStr, count] of Object.entries(statusCodesObj)) {
+                        const code = Number(codeStr);
+                        if ((code >= 400 || code === 0) && selectedErrorCodes.has(code)) {
+                            errCount += count;
+                        }
+                    }
+                } else {
+                    const secCodesMap = errorsPerSecondByCodeMap.get(sec);
+                    if (secCodesMap && secCodesMap.size > 0) {
+                        for (const [code, count] of secCodesMap.entries()) {
+                            if (selectedErrorCodes.has(code)) {
+                                errCount += count;
+                            }
+                        }
+                    } else if (d.error_count || d.ErrorCount) {
+                        if (selectedErrorCodes.size > 0 && (d.error_count || d.ErrorCount) > 0) {
+                            errCount = d.error_count ?? d.ErrorCount ?? 0;
+                        }
+                    }
+                }
+
+                const rate = reqCount > 0 ? (errCount * 100.0 / reqCount) : 0;
+                return {
+                    sec: sec,
+                    label: startTimeSec > 0 && sec >= startTimeSec ? (sec - startTimeSec) + 's' : idx + 's',
+                    reqCount: reqCount,
+                    errCount: errCount,
+                    failureRate: Number(rate.toFixed(2))
+                };
+            });
+        }
+
+        function getMinuteLevelFailureData() {
+            const secData = getSecondLevelFailureData();
+            if (secData.length === 0) return [];
+            const startTimeSec = secData[0].sec;
+            const minuteBuckets = new Map();
+
+            secData.forEach(item => {
+                const elapsed = Math.max(0, item.sec - startTimeSec);
+                const minIdx = Math.floor(elapsed / 60);
+                if (!minuteBuckets.has(minIdx)) {
+                    minuteBuckets.set(minIdx, { reqCount: 0, errCount: 0 });
+                }
+                const b = minuteBuckets.get(minIdx);
+                b.reqCount += item.reqCount;
+                b.errCount += item.errCount;
+            });
+
+            const result = [];
+            Array.from(minuteBuckets.keys()).sort((a, b) => a - b).forEach(minIdx => {
+                const b = minuteBuckets.get(minIdx);
+                const rate = b.reqCount > 0 ? (b.errCount * 100.0 / b.reqCount) : 0;
+                result.push({
+                    minIdx: minIdx,
+                    label: minIdx === 0 ? '0-1m' : `${minIdx}-${minIdx + 1}m`,
+                    reqCount: b.reqCount,
+                    errCount: b.errCount,
+                    failureRate: Number(rate.toFixed(2))
+                });
+            });
+            return result;
+        }
+
+        let failureRateChartInstance = null;
+        let currentFailureData = [];
+        let currentGrouping = 'seconds';
+
+        function renderFailureRateChart() {
+            if (currentGrouping === 'seconds') {
+                currentFailureData = getSecondLevelFailureData();
+            } else {
+                currentFailureData = getMinuteLevelFailureData();
+            }
+
+            const chartLabels = currentFailureData.map(d => d.label);
+            const chartData = currentFailureData.map(d => d.failureRate);
+            const bgColors = currentFailureData.map(d => d.failureRate > 0 ? 'rgba(244, 63, 94, 0.7)' : 'rgba(16, 185, 129, 0.3)');
+            const borderColors = currentFailureData.map(d => d.failureRate > 0 ? '#f43f5e' : '#10b981');
+
+            const ctx = document.getElementById('failureRateChart');
+            if (!ctx) return;
+
+            if (failureRateChartInstance) {
+                failureRateChartInstance.data.labels = chartLabels;
+                failureRateChartInstance.data.datasets[0].data = chartData;
+                failureRateChartInstance.data.datasets[0].backgroundColor = bgColors;
+                failureRateChartInstance.data.datasets[0].borderColor = borderColors;
+                failureRateChartInstance.update();
+            } else {
+                failureRateChartInstance = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: chartLabels,
+                        datasets: [
+                            {
+                                label: 'Failure Rate (%)',
+                                data: chartData,
+                                backgroundColor: bgColors,
+                                borderColor: borderColors,
+                                borderWidth: 1,
+                                borderRadius: 4
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                callbacks: {
+                                    title: function (context) {
+                                        return 't: ' + (context[0].label || '');
+                                    },
+                                    label: function (context) {
+                                        const dataItem = currentFailureData[context.dataIndex];
+                                        return [
+                                            `Failure Rate: ${context.parsed.y}%`,
+                                            `Errors: ${dataItem ? dataItem.errCount : 0}`,
+                                            `Requests: ${dataItem ? dataItem.reqCount : 0}`
+                                        ];
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                ticks: { color: '#94a3b8' },
+                                grid: { color: 'rgba(255,255,255,0.05)' }
+                            },
+                            y: {
+                                beginAtZero: true,
+                                suggestedMax: 10,
+                                ticks: {
+                                    color: '#94a3b8',
+                                    callback: function (value) { return value + '%'; }
+                                },
+                                grid: { color: 'rgba(255,255,255,0.05)' }
+                            }
+                        }
+                    }
+                });
+            }
+        }
+
+        function setFailureRateGrouping(grouping) {
+            currentGrouping = grouping;
+            const btnSec = document.getElementById('btnGroupSec');
+            const btnMin = document.getElementById('btnGroupMin');
+            if (grouping === 'seconds') {
+                if (btnSec) btnSec.classList.add('active');
+                if (btnMin) btnMin.classList.remove('active');
+            } else {
+                if (btnSec) btnSec.classList.remove('active');
+                if (btnMin) btnMin.classList.add('active');
+            }
+            renderFailureRateChart();
+        }
+
+        initErrorCodesDropdown();
+        renderFailureRateChart();
+
+        // Multiselect URL Filtering Logic
 
         const urlMap = new Map();
         endpointsData.forEach(ep => {
@@ -387,8 +858,8 @@
             container.innerHTML = '';
 
             const searchLower = filterText.toLowerCase().trim();
-            const filteredList = allUrlsList.filter(item => 
-                item.url.toLowerCase().includes(searchLower) || 
+            const filteredList = allUrlsList.filter(item =>
+                item.url.toLowerCase().includes(searchLower) ||
                 (item.method && item.method.toLowerCase().includes(searchLower))
             );
 
@@ -539,4 +1010,5 @@
         }
     </script>
 </body>
+
 </html>
