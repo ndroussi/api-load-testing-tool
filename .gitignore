@@ -1,4 +1,6 @@
 bin/
+!npm/bin/
+!npm/bin/cli.js
 obj/
 *.user
 .vs/
@@ -7,3 +9,6 @@ raw-metrics.jsonl
 summary.json
 load-test-report.html
 docs/
+npm/dist/
+npm/*.tgz
+npm/node_modules/

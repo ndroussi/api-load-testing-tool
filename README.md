@@ -2,7 +2,22 @@
 
 A high-performance, memory-bounded .NET 8 API load testing tool designed for benchmarking and CI/CD SLA gating. 
 
-## 🏗️ Terrain Preparation & Setup
+## 📦 Quick Start via NPM / NPX (Zero Setup)
+
+If you have **Node.js** and **.NET 8 Runtime** installed, you can execute the load test engine instantly without cloning or building from source:
+
+```bash
+# Direct execution with npx
+npx @accellware/api-load-test -u https://api.example.com/v1 -c 50 -d 60
+
+# Or install globally to use api-load-test / apiloadtest anywhere
+npm install -g @accellware/api-load-test
+api-load-test -u https://api.example.com/v1 -c 100 -d 120
+```
+
+---
+
+## 🏗️ Terrain Preparation & Setup (From Source)
 
 ### Prerequisites
 - **.NET 8 SDK**: Ensure the [.NET 8.0 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) is installed on the machine running the load test.
@@ -12,7 +27,7 @@ A high-performance, memory-bounded .NET 8 API load testing tool designed for ben
 1. Clone the repository and navigate to the root directory.
 2. Run a clean build to restore packages and compile the CLI:
    ```bash
-   dotnet build -c Release
+   dotnet build src/Accellware.ApiLoadTest.csproj -c Release
    ```
 
 ### Execution Preparation
@@ -28,7 +43,7 @@ The tool is built on `Spectre.Console.Cli` and runs via the `run` command or dir
 
 ### Basic Usage
 ```bash
-dotnet run -c Release -- [OPTIONS]
+dotnet run --project src/Accellware.ApiLoadTest.csproj -c Release -- [OPTIONS]
 ```
 
 ### Full List of CLI Arguments

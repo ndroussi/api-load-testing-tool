@@ -33,7 +33,7 @@ public class RunLoadTestCommand : AsyncCommand<RunLoadTestCommand.Settings>
         public string? SwaggerPath { get; set; }
 
         [CommandOption("--credentials <CSV_PATH>")]
-        [Description("Path to CSV containing credentials (expected format: username,password[,role] per line. Lines starting with # are ignored)")]
+        [Description("Path to CSV containing credentials (expected format: username,password or username,password,role per line. Lines starting with # are ignored)")]
         public string? CredentialsCsvPath { get; set; }
 
         [CommandOption("-c|--concurrency <VUS>")]

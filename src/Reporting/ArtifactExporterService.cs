@@ -76,13 +76,15 @@ public static class ArtifactExporterService
         if (!File.Exists(templatePath))
         {
             var dir = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
-            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "Reporting", "Templates", "DashboardTemplate.html")))
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "Reporting", "Templates", "DashboardTemplate.html")) && !File.Exists(Path.Combine(dir.FullName, "src", "Reporting", "Templates", "DashboardTemplate.html")))
             {
                 dir = dir.Parent;
             }
             if (dir != null)
             {
-                templatePath = Path.Combine(dir.FullName, "Reporting", "Templates", "DashboardTemplate.html");
+                var candidate1 = Path.Combine(dir.FullName, "Reporting", "Templates", "DashboardTemplate.html");
+                var candidate2 = Path.Combine(dir.FullName, "src", "Reporting", "Templates", "DashboardTemplate.html");
+                templatePath = File.Exists(candidate1) ? candidate1 : candidate2;
             }
         }
 

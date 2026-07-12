@@ -1,0 +1,38 @@
+{
+  "name": "@accellware/api-load-test",
+  "version": "1.0.0",
+  "description": "A high-performance, memory-bounded .NET 8 API load testing tool designed for benchmarking and CI/CD SLA gating.",
+  "bin": {
+    "api-load-test": "bin/cli.js",
+    "apiloadtest": "bin/cli.js"
+  },
+  "scripts": {
+    "start": "node bin/cli.js",
+    "dev": "dotnet run --project ../src/Accellware.ApiLoadTest.csproj --",
+    "build": "dotnet publish ../src/Accellware.ApiLoadTest.csproj -c Release -o ./dist",
+    "prepack": "npm run build",
+    "test": "node bin/cli.js --help"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "README.md"
+  ],
+  "keywords": [
+    "load-testing",
+    "api",
+    "benchmark",
+    "dotnet",
+    "cli",
+    "sla-gating",
+    "performance"
+  ],
+  "author": "Accellware",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=16.0.0"
+  }
+}
